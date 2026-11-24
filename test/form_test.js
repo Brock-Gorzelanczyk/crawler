@@ -3,7 +3,7 @@
 const { chromium } = (() => { try { return require('playwright'); } catch (e) {
   return require(process.env.HOME + '/.npm/_npx/86170c4cd1c5da32/node_modules/playwright'); } })();
 const BASE = process.env.BASE || 'http://127.0.0.1:8765/';
-const EP = 'https://script.google.com/macros/s/TEST/exec', STRIPE = 'https://buy.stripe.com/test_123';
+const EP = 'https://script.google.com/macros/s/TEST/exec', STRIPE = 'https://buy.stripe.com/test_123', BRIEF = 'https://buy.stripe.com/test_brief';
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 
 (async () => {
@@ -51,10 +51,50 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
     await p.goto(BASE + 'index.html'); await p.evaluate(() => document.getElementById('company').value = 'spam');
     await p.fill('#phone', '3125550199'); await p.fill('#email', 'bot@example.com'); await p.check('#consent'); await p.click('#go'); await p.waitForTimeout(300);
     ok(posts.length === 2, `${vp.name}: honeypot not saved`);
+
+    // weekly filings brief, as shipped (no Stripe link pasted yet): the plan card picks it, the contact is saved,
+    // the click is counted, nobody is sent to a checkout, and the page says it is opening soon
+    await p.goto(BASE + 'index.html?src=tiktok');
+    ok(await p.isVisible('.plan.brief') && /\$10/.test(await p.textContent('.plan.brief .price')) && /not recommendations/i.test(await p.textContent('.plan.brief')), `${vp.name}: brief plan card shown at $10 a month`);
+    ok(await p.evaluate(() => { const o = [...document.querySelectorAll('input[name=tier]')].map(i => i.value); return o.join() === 'waitlist,brief,founding,investor'; }), `${vp.name}: brief sits between the waitlist and the Kit in the form`);
+    await p.click('.plan.brief'); await p.waitForTimeout(700);
+    ok(await p.isChecked('input[value=brief]'), `${vp.name}: brief card picks the brief plan`);
+    ok(/weekly brief · \$10\/mo/.test(await p.textContent('#go')) && await p.isVisible('#terms-brief') && !(await p.isVisible('#terms')) && /no ratings and no advice/.test(await p.textContent('#terms-brief')) && /cancel any time/.test(await p.textContent('#terms-brief')), `${vp.name}: brief button and its own terms shown`);
+    await p.locator('#join').screenshot({path: `test/shot-${vp.name}-brief.png`});
+    stripeHit = null; const before = posts.length, url0 = p.url();
+    await p.fill('#phone', '(415) 555-0142'); await p.fill('#email', 'brief@example.com'); await p.check('#consent');
+    await p.click('#go'); await p.waitForTimeout(800);
+    const bi = posts[before] || {};
+    ok(posts.length === before + 1 && bi.tier === 'brief_interest' && bi.phone === '+14155550142' && bi.email === 'brief@example.com', `${vp.name}: brief interest row saved ${JSON.stringify({tier: bi.tier})}`);
+    ok(stripeHit === null && p.url() === url0, `${vp.name}: placeholder brief link opens no checkout`);
+    ok(await p.isVisible('#done') && /Opening soon\. You're on the list\./.test(await p.textContent('#done-h')) && /not been charged/.test(await p.textContent('#done-p')), `${vp.name}: "opening soon" state shown`);
+    ok(evs.some(e => e.ev === 'brief' && e.source === 'tiktok') && evs.filter(e => e.ev === 'checkout').length === 1, `${vp.name}: brief click counted under its own event`);
+    // the other plans' terms are untouched when switching back
+    await p.goto(BASE + 'index.html'); await p.check('input[value=brief]'); await p.check('input[value=investor]');
+    ok(/\$249/.test(await p.textContent('#go')) && await p.isVisible('#terms') && !(await p.isVisible('#terms-brief')) && /filled brain/.test(await p.textContent('#terms')), `${vp.name}: investor button and terms unchanged after visiting brief`);
+    await p.check('input[value=waitlist]');
+    ok(await p.textContent('#go') === 'Join the waitlist' && !(await p.isVisible('#terms')) && !(await p.isVisible('#terms-brief')), `${vp.name}: waitlist shows no terms`);
+    ok(await p.evaluate(() => !/—/.test(document.body.innerText)), `${vp.name}: no em dashes in page copy`);
+
     const names = evs.map(e => e.ev);
     ok(names.includes('visit') && names.includes('join') && names.includes('checkout') && evs.some(e => e.ev === 'visit' && e.source === 'tiktok'), `${vp.name}: page counts sent ${JSON.stringify(names)}`);
     ok(evs.every(e => Object.keys(e).sort().join() === 'ev,source'), `${vp.name}: counts carry only the event and source`);
     ok(errs.length === 0, `${vp.name}: page errors ${JSON.stringify(errs)}`);
+
+    // once a real Stripe link is pasted into BRIEF_LINK the brief behaves like the other paid plans
+    const ctx2 = await b.newContext({viewport: vp}); const posts2 = [], evs2 = []; let briefHit = null;
+    await ctx2.route(BASE + 'app.js*', async r => { const res = await r.fetch(); let t = await res.text();
+      t = t.replace(/const ENDPOINT = "[^"]*";/, `const ENDPOINT = "${EP}";`).replace(/const BRIEF_LINK = "[^"]*";/, `const BRIEF_LINK = "${BRIEF}";`);
+      r.fulfill({response: res, body: t}); });
+    await ctx2.route(EP, r => { const d = Object.fromEntries(new URLSearchParams(r.request().postData())); (d.ev ? evs2 : posts2).push(d); r.fulfill({status: 200, body: '{"ok":true}'}); });
+    await ctx2.route(BRIEF + '**', r => { briefHit = r.request().url(); r.fulfill({status: 200, contentType: 'text/html', body: '<h1>stripe stub</h1>'}); });
+    const p2 = await ctx2.newPage();
+    await p2.goto(BASE + 'index.html?src=tiktok'); await p2.check('input[value=brief]');
+    ok(/Continue to payment · \$10\/mo/.test(await p2.textContent('#go')), `${vp.name}: brief with a live link shows the payment button`);
+    await p2.fill('#phone', '4155550143'); await p2.fill('#email', 'sub@example.com'); await p2.check('#consent');
+    await p2.click('#go'); await p2.waitForTimeout(800);
+    ok((posts2[0] || {}).tier === 'brief_checkout_started' && briefHit === BRIEF && evs2.some(e => e.ev === 'brief') && !evs2.some(e => e.ev === 'checkout'), `${vp.name}: brief with a live link saves the row and opens Stripe: ${briefHit}`);
+    await ctx2.close();
     await ctx.close();
   }
   await b.close();

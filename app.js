@@ -9,10 +9,18 @@ const ENDPOINT = "https://script.google.com/macros/s/AKfycbxHdsnal13aemM0TY9q9-X
 const STRIPE_LINK = "https://buy.stripe.com/aFa7sL1cAcJSg7V6wNfMA01";
 // Investor Edition checkout: the Stripe Payment Link for the $249 product.
 const INVESTOR_LINK = "https://buy.stripe.com/6oU6oHf3qdNWbRF08pfMA02";
+// Weekly filings brief checkout: the Stripe Payment Link for the $10 a month subscription.
+// PLACEHOLDER until Brock pastes his link. While it is not a buy.stripe.com link, nobody is sent to checkout:
+// the button saves the contact, counts the click (ev=brief) and says the brief is opening soon.
+const BRIEF_LINK = "PASTE_BRIEF_STRIPE_SUBSCRIPTION_LINK_HERE";
+const isStripeLink = s => /^https:\/\/buy\.stripe\.com\/[A-Za-z0-9_]+$/.test(s);
 // the paid tiers: checkout link, price on the button, what the Sheet's tier column gets, what the email brings
 const PAID = {
   founding: {link: STRIPE_LINK, price: "$50", sheet: "founding_checkout_started", what: "the files and the install guide", cls: "paid"},
-  investor: {link: INVESTOR_LINK, price: "$249", sheet: "investor_checkout_started", what: "the files, the filled brain and the install guide", cls: "inv"}
+  investor: {link: INVESTOR_LINK, price: "$249", sheet: "investor_checkout_started", what: "the files, the filled brain and the install guide", cls: "inv"},
+  // the brief: its own terms and count; until its link is pasted it is a "soon" tier (sheet value brief_interest, no checkout)
+  brief: {link: BRIEF_LINK, price: "$10/mo", sheet: "brief_checkout_started", soonSheet: "brief_interest", cls: "", terms: "terms-brief", ev: "brief",
+    soonBtn: "Get the weekly brief · $10/mo"}
 };
 // How soon a buyer gets the generic crawler after paying. Shown on the page.
 const DELIVERY = "within minutes";
@@ -59,11 +67,12 @@ $("ship-line").textContent = DELIVERY;
 const tier = () => (form.querySelector("input[name=tier]:checked") || {}).value || "waitlist";
 function drawTier(){
   const t = PAID[tier()], btn = $("go");
-  $("terms").classList.toggle("on", !!t);
-  if (t) $("ship-what").textContent = t.what;
+  $("terms").classList.toggle("on", !!t && !t.terms);
+  $("terms-brief").classList.toggle("on", !!t && t.terms === "terms-brief");
+  if (t && t.what) $("ship-what").textContent = t.what;
   btn.classList.toggle("paid", !!t && t.cls === "paid");
   btn.classList.toggle("inv", !!t && t.cls === "inv");
-  btn.textContent = t ? "Continue to payment · " + t.price : "Join the waitlist";
+  btn.textContent = !t ? "Join the waitlist" : t.soonSheet && !isStripeLink(t.link) ? t.soonBtn : "Continue to payment · " + t.price;
 }
 form.addEventListener("change", e => { if (e.target.name === "tier") drawTier(); });
 drawTier();
@@ -112,35 +121,40 @@ form.addEventListener("submit", async e => {
   if ($("company").value) { showDone(); return; }   // a bot filled the hidden field
   const t = PAID[tier()], paid = !!t;
   if (!ENDPOINT){ $("formerr").textContent = "Sign-ups aren't connected yet."; return; }
-  if (LOCAL){ $("formerr").textContent = paid ? `Preview: nothing saved. The live page would open the ${t.price} Stripe checkout here.` : ""; if (!paid) showDone(); return; }
-  if (paid && !/^https:\/\/buy\.stripe\.com\/[A-Za-z0-9_]+$/.test(t.link)){ $("formerr").textContent = "That option isn't open yet. Join the free waitlist for now."; return; }
+  const open = paid && isStripeLink(t.link), soon = paid && !open && !!t.soonSheet;   // soon: the brief before its Stripe link is pasted
+  if (LOCAL){ $("formerr").textContent = open ? `Preview: nothing saved. The live page would open the ${t.price} Stripe checkout here.` : ""; if (!open) showDone(soon); return; }
+  if (paid && !open && !soon){ $("formerr").textContent = "That option isn't open yet. Join the free waitlist for now."; return; }
 
   const body = new URLSearchParams({
     phone, email,
-    tier: paid ? t.sheet : "waitlist",
+    tier: open ? t.sheet : soon ? t.soonSheet : "waitlist",
     consent: "yes", consent_text: CONSENT_TEXT,
     source: new URLSearchParams(location.search).get("src") || (document.referrer ? new URL(document.referrer).hostname : "direct"),
     page: location.href.split("?")[0],
     tz: Intl.DateTimeFormat().resolvedOptions().timeZone || ""
   });
-  const btn = $("go"); btn.disabled = true; btn.textContent = paid ? "Opening checkout..." : "Joining...";
+  const btn = $("go"); btn.disabled = true; btn.textContent = open ? "Opening checkout..." : "Joining...";
   try {
     // the contact is saved first, so someone who leaves checkout is still on the list.
     // Apps Script answers with a redirect that browsers block for reading; no-cors still delivers the row
     await fetch(ENDPOINT, {method: "POST", mode: "no-cors", headers: {"Content-Type": "application/x-www-form-urlencoded"}, body});
-    ev(paid ? "checkout" : "join");
-    if (paid) {
+    ev(paid ? t.ev || "checkout" : "join");
+    if (open) {
       // no email or phone in the address: Stripe asks for both itself, and the Sheet's Paid tab matches buyers by email
       location.href = t.link;
       return;
     }
-    showDone();
+    showDone(soon);
   } catch (err) {
     $("formerr").textContent = "Couldn't reach the server. Check your connection and try again.";
     btn.disabled = false; drawTier();
   }
 });
-function showDone(){ $("formwrap").style.display = "none"; $("done").classList.add("on"); }
+function showDone(soon){
+  if (soon) { $("done-h").textContent = "Opening soon. You're on the list.";
+    $("done-p").textContent = "The weekly filings brief isn't open yet, and you have not been charged. We'll email you the day it opens."; }
+  $("formwrap").style.display = "none"; $("done").classList.add("on");
+}
 
 // The two clips. The page ships each one as its poster image; this swaps in the moving version.
 // iPhone and iPad: every browser there is WebKit, including the TikTok and Instagram in-app browsers, and those
