@@ -5,13 +5,13 @@ if (window.top !== window.self) { try { window.top.location = window.location.hr
 // ---- Settings (see README.md) ----
 // Where sign-ups go: the Google Apps Script web app URL. Until it is set, the form says so instead of failing silently.
 const ENDPOINT = "https://script.google.com/macros/s/AKfycbxHdsnal13aemM0TY9q9-XC2QKrVZQSOW1f_0dDlLeZuQCJOMs3L9LgKoj0UFtCmP0b/exec";
-// Founding member checkout: the Stripe Payment Link for the $5 a month subscription (https://buy.stripe.com/...).
-// PLACEHOLDER until Brock pastes his link. While it is not a buy.stripe.com link, nobody is sent to checkout:
-// the button saves the contact (tier founding_sub_interest), counts the click and says checkout opens soon. Nobody is charged.
-const FOUNDING_LINK = "PASTE_FOUNDING_5_A_MONTH_STRIPE_LINK_HERE";
-// Manage or cancel: the Stripe customer portal login link (https://billing.stripe.com/p/login/...).
-// Until it is set, the footer's "Manage or cancel" link stays hidden.
-const MANAGE_LINK = "PASTE_STRIPE_CUSTOMER_PORTAL_LINK_HERE";
+// Founding member checkout: the Stripe Payment Link for the $5 a month subscription ("Web Crawler: Founding Member").
+// If this is ever not a buy.stripe.com link, nobody is sent to checkout: the button saves the contact
+// (tier founding_sub_interest), counts the click and says checkout opens soon. Nobody is charged.
+const FOUNDING_LINK = "https://buy.stripe.com/5kQeVd1cAbFOaNB7ARfMA03";
+// Manage or cancel: the Stripe customer portal login link. Cancelling there takes effect at the end of the billing period.
+// If it is not a billing.stripe.com/p/login link, the footer's "Manage or cancel your subscription" link stays hidden.
+const MANAGE_LINK = "https://billing.stripe.com/p/login/4gMbJ17AYaBK8Ft8EVfMA00";
 // Older one-time products. Not on the page any more; kept so their logic still works if a plan option comes back.
 const STRIPE_LINK = "https://buy.stripe.com/aFa7sL1cAcJSg7V6wNfMA01";      // Crawler Kit, $50 one time
 const INVESTOR_LINK = "https://buy.stripe.com/6oU6oHf3qdNWbRF08pfMA02";    // Investor Edition, $249 one time

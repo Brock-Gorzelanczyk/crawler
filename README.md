@@ -26,8 +26,8 @@ Every contact goes into a Google Sheet you own, so someone who opens checkout an
 1. Product catalog > Add product: "Crawler founding member", **$5, recurring monthly**.
 2. Settings > Public details: add the Terms URL (`.../terms.html`) and privacy URL.
 3. Payment Links > New, using that product. Turn on **Require customers to accept your terms of service** (the auto-renew consent at checkout). Turn on Stripe Tax if you use it.
-4. Paste the link into `app.js`: `const FOUNDING_LINK = "https://buy.stripe.com/...";`
-5. Settings > Billing > **Customer portal**: turn on "cancel subscriptions" (cancel at end of period), activate the login link, and paste it into `app.js` as `MANAGE_LINK`. This is the one-click online cancel the page promises.
+4. Done: `FOUNDING_LINK` in `app.js` is the live "Web Crawler: Founding Member" link (email only, Stripe Tax on).
+5. Done: the customer portal is on (cancel at end of period) and its login link is `MANAGE_LINK` in `app.js`, the footer and the Terms. This is the one-click online cancel the page promises.
 6. Settings > Emails: turn on receipts for successful payments.
 
 **Apps Script** (in the Sheet's Extensions > Apps Script; nothing here touches the live Sheet until you do it)

@@ -26,8 +26,15 @@ async function setup(b, vp, swap) {
 
 (async () => {
   const b = await chromium.launch();
+  // the shipped settings: Brock's real $5/mo Payment Link and customer portal link
+  const shipped = await (await fetch(BASE + 'app.js')).text();
+  ok(/const FOUNDING_LINK = "https:\/\/buy\.stripe\.com\/[A-Za-z0-9_]+";/.test(shipped) && /const MANAGE_LINK = "https:\/\/billing\.stripe\.com\/p\/login\/[A-Za-z0-9_]+";/.test(shipped), 'app.js ships a real founding Payment Link and portal link');
+  const terms = await (await fetch(BASE + 'terms.html')).text();
+  ok(terms.includes(shipped.match(/const MANAGE_LINK = "([^"]+)"/)[1]) && terms.includes('Manage or cancel your subscription') && terms.includes('you keep access through the month you paid for'), 'Terms link the same portal and say access lasts through the paid month');
+  // the first pass runs with both links blanked, to check the "not live yet" path still works if a link is ever removed
+  const blank = t => t.replace(/const FOUNDING_LINK = "[^"]*";/, 'const FOUNDING_LINK = "PASTE_HERE";').replace(/const MANAGE_LINK = "[^"]*";/, 'const MANAGE_LINK = "PASTE_HERE";');
   for (const vp of [{width: 375, height: 812, name: 'phone'}, {width: 1280, height: 860, name: 'desktop'}]) {
-    const {ctx, p, posts, evs, errs, hits} = await setup(b, vp);
+    const {ctx, p, posts, evs, errs, hits} = await setup(b, vp, blank);
     await p.goto(BASE + 'index.html?src=tiktok');
     ok(await noSide(p), `${vp.name}: no sideways scroll`);
     const text = await p.evaluate(() => document.body.innerText);
@@ -127,6 +134,8 @@ async function setup(b, vp, swap) {
 
     // Terms and privacy
     const c3 = await b.newContext({viewport: vp}), q = await c3.newPage(); const qerr = []; q.on('pageerror', e => qerr.push(String(e)));
+    await q.goto(BASE + 'index.html?preview=1');   // the page exactly as shipped (preview: never writes or opens Stripe)
+    ok(/Continue to payment · \$5\/mo/.test(await q.textContent('#go')) && await q.isVisible('#manage') && await q.textContent('#manage') === 'Manage or cancel your subscription', `${vp.name}: shipped page shows the payment button and the manage link`);
     await q.goto(BASE + 'terms.html');
     const tt = await q.evaluate(() => document.body.innerText);
     ok(await noSide(q) && /^Draft, to be reviewed by a lawyer before launch\./m.test(tt) && tt.includes(RENEW) && /18 or older/.test(tt) && /not read yet/.test(tt) && /United States/.test(tt) && /30 days/.test(tt) && /partial refunds/i.test(tt) && /impersonal/.test(tt), `${vp.name}: terms page complete, no sideways scroll`);
