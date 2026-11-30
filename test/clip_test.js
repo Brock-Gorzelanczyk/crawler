@@ -1,4 +1,4 @@
-// The two clips on phones. WebKit with an iPhone profile: no <video> may ever exist (in-app browsers like TikTok's
+// The Crawler clip on phones. WebKit with an iPhone profile: no <video> may ever exist (in-app browsers like TikTok's
 // throw a playing video full screen), the clip is a moving image. Chromium: a muted inline video; if autoplay is
 // blocked or something takes it full screen, the animated WebP replaces it. No tap ever opens anything.
 //   python3 -m http.server 8765 --bind 127.0.0.1, then: node test/clip_test.js   (BASE=https://... for the live page)
@@ -26,7 +26,7 @@ const info = (p, id) => p.evaluate(id => { const e = document.getElementById(id)
   // 1. iPhone (WebKit): moving images, never a <video>, taps do nothing
   { const b = await pw.webkit.launch(); const p = await page(b, {...iphone});
     await p.waitForTimeout(2500);
-    for (const id of ['crawl', 'brain']) {
+    for (const id of ['crawl']) {
       const mv = await moving(p, id), i = await info(p, id);
       ok(i.tag === 'IMG' && /\.mp4/.test(i.src) && mv, `iPhone ${id}: plays as a moving image ${JSON.stringify(i)} moving=${mv}`);
       const box = await p.locator('#' + id).boundingBox(); await p.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2); await p.waitForTimeout(800);
@@ -37,21 +37,19 @@ const info = (p, id) => p.evaluate(id => { const e = document.getElementById(id)
     // the MP4-as-image fails: the WebP takes over
     const p2 = await page(b, {...iphone});
     await p2.route('**/*.mp4*', r => r.abort()); await p2.reload(); await p2.waitForTimeout(4000);
-    for (const id of ['crawl', 'brain']) { const i = await info(p2, id); ok(i.tag === 'IMG' && /\.webp/.test(i.src) && await moving(p2, id), `iPhone, MP4 image fails, ${id}: WebP plays ${JSON.stringify(i)}`); }
+    for (const id of ['crawl']) { const i = await info(p2, id); ok(i.tag === 'IMG' && /\.webp/.test(i.src) && await moving(p2, id), `iPhone, MP4 image fails, ${id}: WebP plays ${JSON.stringify(i)}`); }
     ok(!p.errs.length && !p2.errs.length, 'iPhone: no page errors ' + JSON.stringify(p.errs.concat(p2.errs)));
     await b.close(); }
 
   // 2. Android-like (Chromium): inline video; blocked autoplay or forced full screen falls back to the WebP
   { const b = await pw.chromium.launch(); const android = pw.devices['Pixel 7'];
     const p = await page(b, {...android}); await p.waitForTimeout(2500);
-    for (const id of ['crawl', 'brain']) { await p.locator('#' + id).scrollIntoViewIfNeeded(); await p.waitForTimeout(1500); const i = await info(p, id); ok(i.tag === 'VIDEO' && !i.paused && await moving(p, id), `Android ${id}: inline video plays ${JSON.stringify(i)}`); }
+    for (const id of ['crawl']) { await p.locator('#' + id).scrollIntoViewIfNeeded(); await p.waitForTimeout(1500); const i = await info(p, id); ok(i.tag === 'VIDEO' && !i.paused && await moving(p, id), `Android ${id}: inline video plays ${JSON.stringify(i)}`); }
     const p2 = await page(b, {...android}, () => { HTMLMediaElement.prototype.play = function () { return Promise.reject(new DOMException('blocked', 'NotAllowedError')); };
       Object.defineProperty(HTMLMediaElement.prototype, 'autoplay', {get() { return false; }, set() {}});
       const sa = Element.prototype.setAttribute; Element.prototype.setAttribute = function (k, v) { if (this instanceof HTMLMediaElement && k === 'autoplay') return; return sa.call(this, k, v); }; });
-    await p2.locator('#crawl').scrollIntoViewIfNeeded(); await swapped(p2, 'crawl');   // the crawler clip is second on the page: scroll to it   // 4 s on screen without playing, then the WebP downloads (about 10 MB)
+    await p2.locator('#crawl').scrollIntoViewIfNeeded(); await swapped(p2, 'crawl');   // 4 s on screen without playing, then the WebP downloads (about 10 MB)
     let i = await info(p2, 'crawl'); ok(i.tag === 'IMG' && /\.webp/.test(i.src) && await moving(p2, 'crawl'), `Android, autoplay blocked: crawler falls back to WebP ${JSON.stringify(i)}`);
-    await p2.locator('#brain').scrollIntoViewIfNeeded(); await swapped(p2, 'brain');
-    i = await info(p2, 'brain'); ok(i.tag === 'IMG' && /\.webp/.test(i.src) && await moving(p2, 'brain'), `Android, autoplay blocked: brain falls back to WebP ${JSON.stringify(i)}`);
     const p3 = await page(b, {...android}); await p3.waitForTimeout(2000);
     await p3.evaluate(() => { const x = document.createElement('button'); x.id = 'fsx'; x.textContent = 'fs'; x.style.cssText = 'position:fixed;top:0;left:0;z-index:99'; x.onclick = () => document.getElementById('crawl').requestFullscreen().catch(() => {}); document.body.append(x); });
     await p3.click('#fsx'); await p3.waitForTimeout(1500);

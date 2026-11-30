@@ -1,22 +1,43 @@
-# Web crawler waitlist page
+# The Crawler: founding member page
 
-The TikTok bio landing page. A visitor leaves a phone number and an email, then picks one:
+The TikTok bio landing page. Pitch: "See why your stock moved, with the receipts." A visitor leaves an email, the stocks they follow and (optionally) a phone number, then picks one:
 
-- **Join the waitlist (free)**: saved as `waitlist`.
-- **Founding access ($50)**: the exact files for the crawler, its UI, the Obsidian brain and the 3D brain view, plus the build guide, no data. Saved on the Waitlist tab as "started $100 checkout" (the Sheet's label; the price is $50), then sent to Stripe checkout. Stripe-confirmed payments land on the **Paid** tab (pulled from Stripe every 10 minutes), and the buyer's Waitlist row changes to "paid".
+- **Founding member ($5 a month)**: a weekly email of what changed in their stocks' SEC filings, with the page for every figure, plus the app when it opens. Price locked for founding members, cancel anytime. Saved on the Waitlist tab as "founding $5/mo (checkout started)", then sent to the Stripe subscription checkout. Until `FOUNDING_LINK` is pasted, nobody is sent to checkout: the row says "founding $5/mo (link not live yet)" and the page tells them they have not been charged.
+- **Join the waitlist (free)**: saved as `free`.
 
-Every contact goes into a Google Sheet you own, so someone who opens checkout and leaves is still on the list.
+Every contact goes into a Google Sheet you own, so someone who opens checkout and leaves is still on the list. The page also shows Free vs Paid (the app's plans when it opens) and four prototype screens.
 
 | File | What it is |
 |---|---|
 | `index.html` | The page (no inline script, so the Content-Security-Policy can block injected code) |
-| `app.js` | The form logic. Three settings at the top: `ENDPOINT`, `STRIPE_LINK`, `DELIVERY` |
-| `privacy.html` | Privacy notice the consent box links to. Contact: your Gmail |
-| `apps-script/Code.gs` | Saves sign-ups to the Waitlist tab (one row per person) and pulls Stripe-confirmed payments into the Paid tab |
-| `assets/` | The two clips (`crawler-read`, `brain-tour`) as MP4, as animated WebP fallbacks, and their poster frames |
+| `app.js` | The form logic. Settings at the top: `ENDPOINT`, `FOUNDING_LINK` ($5/mo Payment Link), `MANAGE_LINK` (Stripe customer portal; shows "Manage or cancel" in the footer). `STRIPE_LINK` and `INVESTOR_LINK` (the old one-time kits) still work but have no option on the page |
+| `terms.html` | Terms, plain English. Marked "Draft, to be reviewed by a lawyer before launch." |
+| `privacy.html` | Privacy notice the form links to. Contact: your Gmail |
+| `apps-script/Code.gs` | Saves sign-ups to the Waitlist tab (one row per person, with their tickers) and pulls Stripe-confirmed payments into the Paid tab; emails each new founding member a welcome with the renewal terms and cancel link |
+| `apps-script/Style.gs` | Colors the tabs and writes the totals boxes |
+| `assets/` | The crawler clip (MP4, animated WebP fallback, poster) and the four app screens (`app-*.webp`). The brain-tour files are no longer on the page |
 | `stamp.py` | Sets each `?v=` in `index.html` to its file's hash. Run after changing any asset or `app.js` |
-| `test/clip_test.js` | The clips on phones: iPhone (WebKit) never gets a video player, Android falls back to WebP |
-| `test/form_test.js` | End-to-end form check (22 checks, phone and desktop) |
+| `test/clip_test.js` | The clip on phones: iPhone (WebKit) never gets a video player, Android falls back to WebP |
+| `test/form_test.js` | End-to-end check of the page, the form, Terms and privacy (phone at 375px and desktop) |
+
+## Founding subscription: what Brock does (the code is ready)
+
+**Stripe**
+1. Product catalog > Add product: "Crawler founding member", **$5, recurring monthly**.
+2. Settings > Public details: add the Terms URL (`.../terms.html`) and privacy URL.
+3. Payment Links > New, using that product. Turn on **Require customers to accept your terms of service** (the auto-renew consent at checkout). Turn on Stripe Tax if you use it.
+4. Paste the link into `app.js`: `const FOUNDING_LINK = "https://buy.stripe.com/...";`
+5. Settings > Billing > **Customer portal**: turn on "cancel subscriptions" (cancel at end of period), activate the login link, and paste it into `app.js` as `MANAGE_LINK`. This is the one-click online cancel the page promises.
+6. Settings > Emails: turn on receipts for successful payments.
+
+**Apps Script** (in the Sheet's Extensions > Apps Script; nothing here touches the live Sheet until you do it)
+1. Paste the new `apps-script/Code.gs` and `apps-script/Style.gs` over the old ones. Save.
+2. **Deploy > Manage deployments > edit (pencil) > Version: New version > Deploy.** Keep the same `/exec` URL. Without this the live form still runs the old code, which rejects sign-ups without a phone number.
+3. Project Settings > Script properties: add `MANAGE_LINK` = the customer portal link, and `TERMS_URL` = the live Terms page URL. The restricted `STRIPE_KEY` needs no change (Checkout Sessions: Read covers subscription checkouts).
+4. Run `styleSheets` once if you want the boxes redrawn (Waitlist gets a `stocks` column at K, Paid a `customer` column at L and a "Founding $5/mo" row in the Sales box). The headers update themselves on the next sign-up or sync either way.
+5. Founding welcome emails only go out once delivery is on (`setupDelivery`, already run if the Kit delivery is live).
+
+What the Sheet does not track: monthly renewals and cancellations (they are not Checkout Sessions). See them in Stripe > Subscriptions. Still to set up outside this repo: the yearly renewal reminder email (California), and a 30-day email before any price change.
 
 ## Setup (about 15 minutes, once)
 
@@ -37,7 +58,7 @@ Two tabs:
 
 Keep the Sheet private (don't share it); it holds phone numbers.
 
-### 2. Stripe (the $50 founding access)
+### 2. Stripe (the old $50 one-time kit; not on the page now, see "Founding subscription" above)
 
 1. In Stripe, go to **Product catalog > Add product**: "Web Crawler: Founding Access", $50, one-time.
 2. Go to **Payment Links > New**, using that product.
@@ -72,7 +93,8 @@ Export the Sheet (File > Download > CSV) and import it into a texting tool (e.g.
 
 ## Before you launch
 
-- [ ] `ENDPOINT` and the **live** `STRIPE_LINK` set in `app.js`; live `STRIPE_KEY` in Script properties.
+- [ ] `ENDPOINT`, the **live** `FOUNDING_LINK` and `MANAGE_LINK` set in `app.js`; live `STRIPE_KEY`, `MANAGE_LINK` and `TERMS_URL` in Script properties; Code.gs redeployed as a new version.
+- [ ] A lawyer has read `terms.html` (and the governing-law state is named).
 - [ ] Test rows deleted from the Waitlist tab.
 - [ ] Contact email set in `privacy.html`.
 - [ ] One real test sign-up on your phone shows up in the Sheet.

@@ -5,32 +5,37 @@ if (window.top !== window.self) { try { window.top.location = window.location.hr
 // ---- Settings (see README.md) ----
 // Where sign-ups go: the Google Apps Script web app URL. Until it is set, the form says so instead of failing silently.
 const ENDPOINT = "https://script.google.com/macros/s/AKfycbxHdsnal13aemM0TY9q9-XC2QKrVZQSOW1f_0dDlLeZuQCJOMs3L9LgKoj0UFtCmP0b/exec";
-// Crawler Kit checkout: the Stripe Payment Link for the $50 product (https://buy.stripe.com/...).
-const STRIPE_LINK = "https://buy.stripe.com/aFa7sL1cAcJSg7V6wNfMA01";
-// Investor Edition checkout: the Stripe Payment Link for the $249 product.
-const INVESTOR_LINK = "https://buy.stripe.com/6oU6oHf3qdNWbRF08pfMA02";
-// Weekly filings brief checkout: the Stripe Payment Link for the $10 a month subscription.
+// Founding member checkout: the Stripe Payment Link for the $5 a month subscription (https://buy.stripe.com/...).
 // PLACEHOLDER until Brock pastes his link. While it is not a buy.stripe.com link, nobody is sent to checkout:
-// the button saves the contact, counts the click (ev=brief) and says the brief is opening soon.
-const BRIEF_LINK = "PASTE_BRIEF_STRIPE_SUBSCRIPTION_LINK_HERE";
+// the button saves the contact (tier founding_sub_interest), counts the click and says checkout opens soon. Nobody is charged.
+const FOUNDING_LINK = "PASTE_FOUNDING_5_A_MONTH_STRIPE_LINK_HERE";
+// Manage or cancel: the Stripe customer portal login link (https://billing.stripe.com/p/login/...).
+// Until it is set, the footer's "Manage or cancel" link stays hidden.
+const MANAGE_LINK = "PASTE_STRIPE_CUSTOMER_PORTAL_LINK_HERE";
+// Older one-time products. Not on the page any more; kept so their logic still works if a plan option comes back.
+const STRIPE_LINK = "https://buy.stripe.com/aFa7sL1cAcJSg7V6wNfMA01";      // Crawler Kit, $50 one time
+const INVESTOR_LINK = "https://buy.stripe.com/6oU6oHf3qdNWbRF08pfMA02";    // Investor Edition, $249 one time
 const isStripeLink = s => /^https:\/\/buy\.stripe\.com\/[A-Za-z0-9_]+$/.test(s);
-// the paid tiers: checkout link, price on the button, what the Sheet's tier column gets, what the email brings
+const isPortalLink = s => /^https:\/\/billing\.stripe\.com\/p\/login\/[A-Za-z0-9_]+$/.test(s);
+// the paid tiers: checkout link, price on the button, what the Sheet's tier column gets, which terms box shows
 const PAID = {
-  founding: {link: STRIPE_LINK, price: "$50", sheet: "founding_checkout_started", what: "the files and the install guide", cls: "paid"},
-  investor: {link: INVESTOR_LINK, price: "$249", sheet: "investor_checkout_started", what: "the files, the filled brain and the install guide", cls: "inv"},
-  // the brief: its own terms and count; until its link is pasted it is a "soon" tier (sheet value brief_interest, no checkout)
-  brief: {link: BRIEF_LINK, price: "$10/mo", sheet: "brief_checkout_started", soonSheet: "brief_interest", cls: "", terms: "terms-brief", ev: "brief",
-    soonBtn: "Get the weekly brief · $10/mo"}
+  // founding member, $5 a month. Until FOUNDING_LINK is pasted it is a "soon" tier (soonSheet, no checkout)
+  sub: {link: FOUNDING_LINK, price: "$5/mo", sheet: "founding_sub_checkout_started", soonSheet: "founding_sub_interest",
+    terms: "terms-sub", soonBtn: "Save my founding spot · $5/mo"},
+  founding: {link: STRIPE_LINK, price: "$50", sheet: "founding_checkout_started"},
+  investor: {link: INVESTOR_LINK, price: "$249", sheet: "investor_checkout_started"}
 };
-// How soon a buyer gets the generic crawler after paying. Shown on the page.
-const DELIVERY = "within minutes";
-const CONSENT_TEXT = "I agree to get texts and emails from BMG Capital about the web crawler at the number and address above, including by automated means. Up to 4 msgs/month. Consent is not a condition of purchase. Msg & data rates may apply. Reply STOP to opt out, HELP for help.";
+const RENEW_TEXT = "$5/month, renews monthly until you cancel. Cancel anytime online in one click.";
+const CONSENT_TEXT = "I agree to get emails from BMG Capital about the Crawler at the address above, and texts at the number above if I gave one, including by automated means. Up to 4 msgs/month. Consent is not a condition of purchase. Msg & data rates may apply. Reply STOP to opt out, HELP for help.";
+const AGE_TEXT = {free: "I'm 18 or older and agree to the Terms.",
+  sub: "I'm 18 or older and agree to the Terms, including the auto-renewal: " + RENEW_TEXT};
 
 // ?preview=1: a look-only copy that never writes to the Sheet or opens Stripe
 const LOCAL = new URLSearchParams(location.search).get("preview") === "1";
 document.getElementById("yr").textContent = new Date().getFullYear();
 const $ = id => document.getElementById(id);
 const form = $("wl");
+if (isPortalLink(MANAGE_LINK)) { $("manage").href = MANAGE_LINK; $("manage").hidden = false; }
 
 // ---- counts, not tracking: how many people the page reached and how far they got (the Sheet's Visits tab).
 // Each event sends only its name and the ?src= tag. No phone, email, cookie, IP or device id; each counts once per page load.
@@ -49,35 +54,42 @@ if ("IntersectionObserver" in window) {
     if (x.isIntersecting) seen.set(name, setTimeout(() => { ev(name); io.unobserve(x.target); }, name === "form" ? 600 : 3000));   // a clip counts as seen after 3 s on screen
     else clearTimeout(seen.get(name));
   }), {threshold: 0.5});
-  [["brain", "tour"], ["crawl", "crawl"], ["join", "form"]].forEach(([id, name]) => { const el = $(id); if (el) { el.dataset.ev = name; io.observe(el); } });
+  [["crawl", "crawl"], ["join", "form"]].forEach(([id, name]) => { const el = $(id); if (el) { el.dataset.ev = name; io.observe(el); } });
 }
-$("ship-line").textContent = DELIVERY;
 
-// phones: the pinned "Get the crawler" button shows from the first screen and goes away once the sign-up card is on screen
+// phones: the pinned "Join" button shows from the first screen and goes away once the sign-up card is on screen
 (() => {
   const cta = $("cta"), card = $("join"); if (!cta || !card) return;
   let queued = false;
   const draw = () => { queued = false; cta.classList.toggle("off", card.getBoundingClientRect().top < innerHeight - 90); };
   const ask = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
   addEventListener("scroll", ask, {passive: true}); addEventListener("resize", ask); draw();
-  cta.addEventListener("click", e => { e.preventDefault(); card.scrollIntoView({behavior: "smooth", block: "start"}); });
+  cta.addEventListener("click", e => { e.preventDefault(); pickPlan("sub"); });
 })();
 
-// the button and the pre-order terms follow the choice
+// the button, the renewal terms and the 18+ box follow the choice
 const tier = () => (form.querySelector("input[name=tier]:checked") || {}).value || "waitlist";
+let ageKind = null;
 function drawTier(){
   const t = PAID[tier()], btn = $("go");
-  $("terms").classList.toggle("on", !!t && !t.terms);
-  $("terms-brief").classList.toggle("on", !!t && t.terms === "terms-brief");
-  if (t && t.what) $("ship-what").textContent = t.what;
-  btn.classList.toggle("paid", !!t && t.cls === "paid");
-  btn.classList.toggle("inv", !!t && t.cls === "inv");
+  document.querySelectorAll("#wl .terms").forEach(el => el.classList.toggle("on", !!t && el.id === t.terms));
+  btn.classList.toggle("paid", !!t);
   btn.textContent = !t ? "Join the waitlist" : t.soonSheet && !isStripeLink(t.link) ? t.soonBtn : "Continue to payment · " + t.price;
+  // the 18+ box names the auto-renewal for the subscription. Switching to it unticks the box, so agreeing to renew is always its own tick.
+  const kind = t && t.terms === "terms-sub" ? "sub" : "free";
+  if (kind !== ageKind) {
+    if (ageKind && kind === "sub") $("age").checked = false;
+    ageKind = kind;
+    $("age-text").innerHTML = kind === "sub"
+      ? '<b>I\'m 18 or older</b> and agree to the <a href="terms.html">Terms</a>, including the auto-renewal: $5/month until I cancel.'
+      : '<b>I\'m 18 or older</b> and agree to the <a href="terms.html">Terms</a>.';
+  }
+  $("stocks").required = !!t;
 }
 form.addEventListener("change", e => { if (e.target.name === "tier") drawTier(); });
 drawTier();
 
-// every plan card, the nav's "Get it" and the underlined words in the text: pick that plan and glide down to the form
+// every plan button, the nav's "Join" and the pinned button: pick that plan and glide down to the form
 function pickPlan(plan){
   const r = form.querySelector(`input[name=tier][value="${plan}"]`); if (!r) return;
   r.checked = true; drawTier();
@@ -88,11 +100,16 @@ document.addEventListener("click", e => {
   const a = e.target.closest("[data-plan]"); if (!a) return;
   e.preventDefault(); pickPlan(a.dataset.plan);
 });
+// phones: each pair of app screens shows Free or Paid, one at a time
+document.querySelectorAll(".pair .seg button").forEach(b => b.addEventListener("click", () => {
+  const pair = b.closest(".pair"); pair.dataset.show = b.dataset.show;
+  pair.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+}));
 // the header gets a hairline once the page scrolls under it
 (() => { const h = document.querySelector("header"); if (!h) return;
   const draw = () => h.classList.toggle("stuck", scrollY > 8); addEventListener("scroll", draw, {passive: true}); draw(); })();
 
-// US numbers: (555) 123-4567 as you type; stored as +15551234567
+// US numbers: (555) 123-4567 as you type; stored as +15551234567. The phone is optional.
 function digits(s){ return (s || "").replace(/\D/g, ""); }
 function e164(raw){
   let d = digits(raw);
@@ -107,40 +124,51 @@ $("phone").addEventListener("input", e => {
   e.target.classList.remove("bad"); $("phone-hint").textContent = "";
 });
 $("email").addEventListener("input", e => { e.target.classList.remove("bad"); $("email-hint").textContent = ""; });
+$("stocks").addEventListener("input", e => { e.target.classList.remove("bad"); $("stocks-hint").textContent = ""; });
 const okEmail = s => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s.trim());
+// "nvda, aapl msft" -> ["NVDA","AAPL","MSFT"]; null if any piece is not a ticker or there are more than 10
+function tickers(raw){
+  const t = [...new Set((raw || "").toUpperCase().replace(/\$/g, "").split(/[\s,;]+/).filter(Boolean))];
+  return t.length <= 10 && t.every(x => /^[A-Z][A-Z0-9]{0,5}([.-][A-Z0-9]{1,2})?$/.test(x)) ? t : null;
+}
 
 form.addEventListener("submit", async e => {
   e.preventDefault();
   $("formerr").textContent = "";
-  const phone = e164($("phone").value), email = $("email").value.trim().toLowerCase();
+  const t = PAID[tier()], paid = !!t;
+  const rawPhone = $("phone").value.trim(), phone = rawPhone ? e164(rawPhone) : "", email = $("email").value.trim().toLowerCase();
+  const stocks = tickers($("stocks").value);
   let bad = false;
-  if (!phone){ $("phone").classList.add("bad"); $("phone-hint").textContent = "Enter a 10-digit US number, or +country code."; bad = true; }
   if (!okEmail(email)){ $("email").classList.add("bad"); $("email-hint").textContent = "Enter a valid email."; bad = true; }
-  if (!$("consent").checked){ $("formerr").textContent = "Tick the box to agree to texts and emails."; bad = true; }
+  if (!stocks){ $("stocks").classList.add("bad"); $("stocks-hint").textContent = "Up to 10 tickers, like NVDA, AAPL."; bad = true; }
+  else if (paid && !stocks.length){ $("stocks").classList.add("bad"); $("stocks-hint").textContent = "Add at least one stock for your weekly email."; bad = true; }
+  if (phone === null){ $("phone").classList.add("bad"); $("phone-hint").textContent = "Enter a 10-digit US number, or +country code. Or leave it blank."; bad = true; }
+  if (!$("age").checked){ $("formerr").textContent = paid ? "Tick the box to confirm you're 18+ and agree to the Terms and the auto-renewal." : "Tick the box to confirm you're 18 or older."; bad = true; }
+  else if (!$("consent").checked){ $("formerr").textContent = "Tick the box to agree to emails."; bad = true; }
   if (bad) return;
   if ($("company").value) { showDone(); return; }   // a bot filled the hidden field
-  const t = PAID[tier()], paid = !!t;
   if (!ENDPOINT){ $("formerr").textContent = "Sign-ups aren't connected yet."; return; }
-  const open = paid && isStripeLink(t.link), soon = paid && !open && !!t.soonSheet;   // soon: the brief before its Stripe link is pasted
+  const open = paid && isStripeLink(t.link), soon = paid && !open && !!t.soonSheet;   // soon: before the Stripe link is pasted
   if (LOCAL){ $("formerr").textContent = open ? `Preview: nothing saved. The live page would open the ${t.price} Stripe checkout here.` : ""; if (!open) showDone(soon); return; }
   if (paid && !open && !soon){ $("formerr").textContent = "That option isn't open yet. Join the free waitlist for now."; return; }
 
   const body = new URLSearchParams({
-    phone, email,
+    phone, email, stocks: stocks.join(" "),
     tier: open ? t.sheet : soon ? t.soonSheet : "waitlist",
-    consent: "yes", consent_text: CONSENT_TEXT,
-    source: new URLSearchParams(location.search).get("src") || (document.referrer ? new URL(document.referrer).hostname : "direct"),
-    page: location.href.split("?")[0],
+    consent: "yes", age: "18+",
+    // what they ticked, word for word: the 18+ and terms box (with the renewal terms for the subscription) and the messages box
+    consent_text: (t && t.terms === "terms-sub" ? AGE_TEXT.sub : AGE_TEXT.free) + " | " + CONSENT_TEXT,
+    source: SRC,
     tz: Intl.DateTimeFormat().resolvedOptions().timeZone || ""
   });
-  const btn = $("go"); btn.disabled = true; btn.textContent = open ? "Opening checkout..." : "Joining...";
+  const btn = $("go"); btn.disabled = true; btn.textContent = open ? "Opening checkout..." : soon ? "Saving your spot..." : "Joining...";
   try {
     // the contact is saved first, so someone who leaves checkout is still on the list.
     // Apps Script answers with a redirect that browsers block for reading; no-cors still delivers the row
     await fetch(ENDPOINT, {method: "POST", mode: "no-cors", headers: {"Content-Type": "application/x-www-form-urlencoded"}, body});
-    ev(paid ? t.ev || "checkout" : "join");
+    ev(paid ? "checkout" : "join");
     if (open) {
-      // no email or phone in the address: Stripe asks for both itself, and the Sheet's Paid tab matches buyers by email
+      // no email or phone in the address: Stripe asks for the email itself, and the Sheet's Paid tab matches buyers by email
       location.href = t.link;
       return;
     }
@@ -151,12 +179,12 @@ form.addEventListener("submit", async e => {
   }
 });
 function showDone(soon){
-  if (soon) { $("done-h").textContent = "Opening soon. You're on the list.";
-    $("done-p").textContent = "The weekly filings brief isn't open yet, and you have not been charged. We'll email you the day it opens."; }
+  if (soon) { $("done-h").textContent = "Your founding spot is saved.";
+    $("done-p").textContent = "Checkout isn't open yet, and you have not been charged. We'll email you the link the day it opens."; }
   $("formwrap").style.display = "none"; $("done").classList.add("on");
 }
 
-// The two clips. The page ships each one as its poster image; this swaps in the moving version.
+// The clip (the Crawler reading a filing). The page ships it as its poster image; this swaps in the moving version.
 // iPhone and iPad: every browser there is WebKit, including the TikTok and Instagram in-app browsers, and those
 // in-app browsers throw any playing <video> into the full-screen player (closing it just reopens it). So on iOS
 // there is no <video> at all: the clip is an <img> whose source is the MP4, which WebKit plays like a GIF (muted,

@@ -1,22 +1,36 @@
 /**
  * Web crawler sign-ups -> this Google Sheet, in two tabs:
- *   Waitlist : everyone who signs up on the page (free list). Someone who clicked a paid option shows
- *              "started $50 checkout" or "started $249 checkout" in the tier column until Stripe confirms they paid.
+ *   Waitlist : everyone who signs up on the page (free list). Someone who picked the founding member plan shows
+ *              "founding $5/mo (checkout started)" in the tier column until Stripe confirms they paid, then
+ *              "paid founding $5/mo". Before the $5 Stripe link is on the page it shows "founding $5/mo (link not live yet)".
+ *              The stocks column holds the tickers they want in their weekly email. The phone is optional.
  *   Visits   : how many people the page reached, one row per day and source (?src=): visits, saw the tour clip,
  *              saw the crawler clip, reached the form, joined free, started checkout. Counts only: no phone, email,
  *              IP, cookie or device id is ever sent or kept.
  *   Paid     : only payments Stripe confirms, pulled from Stripe every 10 minutes (syncPaid). The page never
- *              writes here, so nobody can add themselves to Paid without paying.
+ *              writes here, so nobody can add themselves to Paid without paying. A founding subscription shows up
+ *              once, at its first checkout (product "Founding $5/mo", with its Stripe customer id). Monthly renewals
+ *              and cancellations are not Checkout Sessions, so they are not listed: see them in Stripe > Subscriptions.
  *
  * Setup: paste into Extensions > Apps Script of the sheet. Project Settings > Script properties: add
  * STRIPE_KEY = a Stripe *restricted* key with read-only access to Checkout Sessions. Run setup() once.
  * Then Deploy > New deployment > Web app, Execute as: Me, Who has access: Anyone; the /exec URL is the page's ENDPOINT.
  */
 var WAIT = 'Waitlist', PAID = 'Paid';
-var WAIT_HEAD = ['first_seen', 'last_seen', 'phone', 'email', 'tier', 'source', 'sms_email_consent', 'consent_text', 'timezone', 'times_submitted'];
+var WAIT_HEAD = ['first_seen', 'last_seen', 'phone', 'email', 'tier', 'source', 'sms_email_consent', 'consent_text', 'timezone', 'times_submitted', 'stocks'];
 var VISITS = 'Visits', VIS_HEAD = ['day', 'source', 'visits', 'saw_tour', 'saw_crawler', 'reached_form', 'joined_free', 'started_checkout'];
 var EVENTS = {visit: 2, tour: 3, crawl: 4, form: 5, join: 6, checkout: 7};   // event -> column (0-based) in Visits
-var PAID_HEAD = ['paid_at', 'name', 'email', 'phone', 'amount', 'currency', 'stripe_session', 'payment_link', 'delivered', 'product', 'github'];
+var PAID_HEAD = ['paid_at', 'name', 'email', 'phone', 'amount', 'currency', 'stripe_session', 'payment_link', 'delivered', 'product', 'github', 'customer'];
+// the Sheet's words for each tier the page sends. Anything else is 'free'.
+var TIERS = {
+  founding_checkout_started: 'started $50 checkout',
+  investor_checkout_started: 'started $249 checkout',
+  founding_sub_checkout_started: 'founding $5/mo (checkout started)',
+  founding_sub_interest: 'founding $5/mo (link not live yet)'
+};
+var SUB_PRODUCT = 'Founding $5/mo';
+// an older tab gets the new header names (stocks on Waitlist K, customer on Paid L); the boxes start at L and M, so both columns are free
+function head_(sh, head) { if (sh.getRange(1, head.length).getValue() !== head[head.length - 1]) sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold'); }
 
 // Spam limits: the web app URL is public, so anyone can post to it. One save per phone or email per minute,
 // at most HOURLY_CAP saves an hour in all, and the tab stops taking rows past MAX_ROWS.
@@ -50,11 +64,11 @@ function safe_(s) { s = String(s == null ? '' : s); return /^[=+\-@]/.test(s) ? 
 
 function throttled_(phone, email) {
   var c = CacheService.getScriptCache();
-  var kp = 'p:' + phone, ke = 'e:' + Utilities.base64EncodeWebSafe(email).slice(0, 200);
-  if (c.get(kp) || c.get(ke)) return true;
+  var kp = phone ? 'p:' + phone : '', ke = 'e:' + Utilities.base64EncodeWebSafe(email).slice(0, 200);
+  if ((kp && c.get(kp)) || c.get(ke)) return true;
   var hk = 'h:' + Math.floor(Date.now() / 3600000), n = +(c.get(hk) || 0);
   if (n >= HOURLY_CAP) return true;
-  c.put(hk, String(n + 1), 3700); c.put(kp, '1', 60); c.put(ke, '1', 60);
+  c.put(hk, String(n + 1), 3700); if (kp) c.put(kp, '1', 60); c.put(ke, '1', 60);
   return false;
 }
 
@@ -85,28 +99,31 @@ function doPost(e) {
   if (p.ev) return countEvent_(p);
   if (p.company) return out_({ok: true});                       // hidden bot field filled: drop it quietly
   var phone = clean_(p.phone, 20), email = clean_(p.email, 254).toLowerCase();
-  if (!/^\+\d{8,15}$/.test(phone) || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || p.consent !== 'yes') return out_({ok: false});
+  if ((phone && !/^\+\d{8,15}$/.test(phone)) || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || p.consent !== 'yes') return out_({ok: false});   // the phone is optional
+  var stocks = clean_(p.stocks, 120).toUpperCase().replace(/[^A-Z0-9. -]/g, '').replace(/\s+/g, ' ').trim();
   if (throttled_(phone, email)) return out_({ok: true});
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return out_({ok: false});
   try {
     var sh = tab_(WAIT, WAIT_HEAD), last = lastRow_(sh);
     if (last > MAX_ROWS) return out_({ok: false});
-    var tier = {founding_checkout_started: 'started $50 checkout', investor_checkout_started: 'started $249 checkout'}[p.tier] || 'free';
+    var tier = TIERS[p.tier] || 'free';
+    head_(sh, WAIT_HEAD);
     var now = new Date();
     var rows = last > 1 ? sh.getRange(2, 1, last - 1, WAIT_HEAD.length).getValues() : [];
     var at = -1;
-    for (var i = 0; i < rows.length; i++) { if (rows[i][2] === phone || String(rows[i][3]).toLowerCase() === email) { at = i; break; } }
+    for (var i = 0; i < rows.length; i++) { if ((phone && String(rows[i][2]).replace(/^'/, '') === phone) || String(rows[i][3]).toLowerCase() === email) { at = i; break; } }
     var consent = safe_(clean_(p.consent_text, 600));
     if (at >= 0) {
       var r = rows[at];
-      r[1] = now; r[2] = safe_(phone); r[3] = email;
-      if (r[4] !== 'paid' && (tier !== 'free' || !/checkout/.test(r[4]))) r[4] = tier;   // a newer checkout replaces an older one; paid and checkout rows never go back to free
+      r[1] = now; if (phone) r[2] = safe_(phone); r[3] = email;
+      if (!/^paid/.test(r[4]) && (tier !== 'free' || !/checkout|founding/.test(r[4]))) r[4] = tier;   // a newer checkout replaces an older one; paid, checkout and founding rows never go back to free
       r[6] = 'yes'; r[7] = consent; r[9] = (+r[9] || 1) + 1;
+      if (stocks) r[10] = safe_(stocks);
       sh.getRange(at + 2, 1, 1, WAIT_HEAD.length).setValues([r]);
     } else {
       putRows_(sh, last + 1, [[now, now, safe_(phone), email, tier, safe_(clean_(p.source, 80)), 'yes', consent,
-        safe_(clean_(p.tz, 60)), 1]]);
+        safe_(clean_(p.tz, 60)), 1, safe_(stocks)]]);
     }
     return out_({ok: true});
   } finally {
@@ -122,7 +139,7 @@ function syncPaid() {
   var key = PropertiesService.getScriptProperties().getProperty('STRIPE_KEY');
   if (!key) throw new Error('Add STRIPE_KEY (a restricted, read-only key) in Project Settings > Script properties');
   var sh = tab_(PAID, PAID_HEAD), last = lastRow_(sh);
-  if (sh.getRange(1, 10).getValue() !== 'product') sh.getRange(1, 1, 1, PAID_HEAD.length).setValues([PAID_HEAD]).setFontWeight('bold');   // older tab: add the new columns
+  head_(sh, PAID_HEAD);   // older tab: add the new columns
   var seen = {};
   if (last > 1) sh.getRange(2, 7, last - 1, 1).getValues().forEach(function (r) { seen[r[0]] = 1; });
   var props = PropertiesService.getScriptProperties();
@@ -138,7 +155,8 @@ function syncPaid() {
       var d = s.customer_details || {};
       add.push([new Date(s.created * 1000), safe_(clean_(d.name, 120)), clean_(d.email, 254).toLowerCase(), safe_(clean_(d.phone, 20)),
         (s.amount_total || 0) / 100, String(s.currency || '').toUpperCase(), s.id, s.payment_link || '', '',
-        (s.amount_total || 0) >= 20000 ? 'Investor Edition' : 'Crawler Kit', safe_(githubField_(s))]);
+        s.mode === 'subscription' ? SUB_PRODUCT : (s.amount_total || 0) >= 20000 ? 'Investor Edition' : 'Crawler Kit', safe_(githubField_(s)),
+        typeof s.customer === 'string' ? s.customer : (s.customer || {}).id || '']);
       seen[s.id] = 1;
       if (s.created > newest) newest = s.created;
     });
@@ -159,10 +177,10 @@ function markPaidOnWaitlist_(add) {
   var sh = tab_(WAIT, WAIT_HEAD), last = lastRow_(sh);
   if (last < 2) return;
   var emails = {};
-  add.forEach(function (r) { if (r[2]) emails[r[2]] = 1; });
+  add.forEach(function (r) { if (r[2]) emails[r[2]] = r[9] === SUB_PRODUCT ? 'paid founding $5/mo' : 'paid'; });
   var tiers = sh.getRange(2, 4, last - 1, 2).getValues();
   var changed = false;
-  tiers.forEach(function (r) { if (emails[String(r[0]).toLowerCase()]) { r[1] = 'paid'; changed = true; } });
+  tiers.forEach(function (r) { var w = emails[String(r[0]).toLowerCase()]; if (w) { r[1] = w; changed = true; } });
   if (changed) sh.getRange(2, 4, last - 1, 2).setValues(tiers);
 }
 
@@ -242,6 +260,7 @@ function deliverPending_() {
   for (var i = 0; i < rows.length && sent < 20; i++) {
     var r = rows[i];
     if (r[8] !== '' || !(r[0] instanceof Date) || r[0].getTime() / 1000 < since || !r[2]) continue;
+    if (r[9] === SUB_PRODUCT) { welcomeFounding_(sh.getRange(i + 2, 9), r, owner); sent++; continue; }
     var product = PRODUCTS[r[9]] ? r[9] : (+r[4] >= 200 ? 'Investor Edition' : 'Crawler Kit'), k = PRODUCTS[product].key;
     var links = {download: props.getProperty(k + '_DOWNLOAD'), guide: props.getProperty(k + '_GUIDE'), repo: props.getProperty(k + '_REPO')};
     var cell = sh.getRange(i + 2, 9), stamp = Utilities.formatDate(new Date(), 'America/New_York', 'yyyy-MM-dd HH:mm');
@@ -259,6 +278,31 @@ function deliverPending_() {
     cell.setValue((trouble ? 'NEEDS YOU: ' : '') + note);
     if (trouble) MailApp.sendEmail(owner, 'Crawler sale: add GitHub by hand for ' + r[2], product + ' buyer ' + r[2] + ' got the download email, but the GitHub invite did not go through: ' + note + '. They were asked to reply with their exact username.');
   }
+}
+
+// ---- Founding members: the confirmation email California's auto-renewal law asks for (the terms, the price,
+// how to cancel), sent once per new subscription. It needs MANAGE_LINK in Script properties: the Stripe customer
+// portal login link (https://billing.stripe.com/p/login/...). Without it nothing is sent and the row says NEEDS YOU.
+function welcomeEmail_(name, manage) {
+  var first = String(name || '').split(' ')[0] || 'there';
+  return 'Hi ' + first + ',\n\nYou\'re a founding member of the Crawler. Thank you.\n\n' +
+    'What you get now: a weekly email of what changed in your stocks\' SEC filings, with the filing and page for every figure. ' +
+    'Plus the app when it opens. To change your stocks, reply to this email with your tickers.\n\n' +
+    'Your plan: $5/month, renews monthly until you cancel. Your founding price stays $5 for as long as you stay subscribed.\n' +
+    'Cancel anytime online in one click: ' + manage + '\n' +
+    'If you cancel, you keep access through the month you paid for. No partial refunds. Billing problem? Just reply.\n\n' +
+    'Terms: ' + (PropertiesService.getScriptProperties().getProperty('TERMS_URL') || 'see the Terms link on the sign-up page') + '\n\n' +
+    'Not investment advice. Facts from SEC filings, with the page.\n\nBrock\nBMG Capital';
+}
+function welcomeFounding_(cell, r, owner) {
+  var manage = PropertiesService.getScriptProperties().getProperty('MANAGE_LINK'), stamp = Utilities.formatDate(new Date(), 'America/New_York', 'yyyy-MM-dd HH:mm');
+  if (!manage) {
+    cell.setValue('NEEDS YOU: no MANAGE_LINK set, founding welcome not sent (' + stamp + ')');
+    MailApp.sendEmail(owner, 'Founding member needs you: ' + r[2], 'A founding subscription came in from ' + r[2] + ' but MANAGE_LINK (the Stripe customer portal link) is not set in the Apps Script properties, so no welcome email went out. Set it and clear the delivered cell to resend.');
+    return;
+  }
+  MailApp.sendEmail({to: r[2], subject: 'Welcome, founding member: your $5/month plan', body: welcomeEmail_(r[1], manage), name: 'Brock · BMG Capital', replyTo: owner});
+  cell.setValue('welcome emailed ' + stamp);
 }
 
 // run once to turn delivery on: only sales from now on are emailed (older ones are left for Brock)
