@@ -24,8 +24,8 @@ const APP_LIVE = isAppUrl(APP_URL);
 // ---- The plans. Copied from the app, ~/bmg-capital-site/desk/watch/config.js (PLANS and ROWS), on 2026-11-29.
 // Change a plan there and here together: test/form_test.js fails when the page and the app disagree.
 const PLANS = {
-  free: {name: "Free",     price: "$0",  per: "",       stocks: 2,        changes: "latest", ranges: ["1M", "3M"], tradePrices: false, pins: 3,
-         alerts: "none",    reads: 3,   export: false},
+  free: {name: "Free",     price: "$0",  per: "",       stocks: 1,        changes: "latest", ranges: ["1M", "3M"], tradePrices: false, pins: 3,
+         alerts: "filings", reads: 3,   export: false},
   p5:   {name: "$5 plan",  price: "$5",  per: "/month", stocks: 10,       changes: "full",   ranges: "all",        tradePrices: true,  pins: Infinity,
          alerts: "filings", reads: 25,  export: true},
   p15:  {name: "$15 plan", price: "$15", per: "/month", stocks: Infinity, changes: "full",   ranges: "all",        tradePrices: true,  pins: Infinity,
@@ -37,15 +37,15 @@ const SOON = " (coming soon)";
 const ROWS = [
   ["Stocks on your list", p => p.stocks === Infinity ? "Unlimited" : String(p.stocks)],
   ["What changed", p => p.changes === "full" ? "Every item, each with its page" : "The latest item only"],
-  ["Timeline", p => p.ranges === "all" ? "All ranges, with Form 4 trade prices" : p.ranges.join(" and ") + ", newest " + p.pins + " pins"],
-  ["Alerts", p => ({none: "None", filings: "When your stocks file", instant: "Instant insider-trade alerts, plus the $5 alerts"})[p.alerts] + (p.alerts === "none" ? "" : SOON)],
+  ["Insider trades and filings", p => p.ranges === "all" ? "All of them, with the price each insider traded at" : "The last 3 months"],
+  ["Alerts", p => ({Free: "A phone notification when it files", "$5 plan": "When your stocks file (phone or email)", "$15 plan": "Instant insider-trade alerts, plus the $5 alerts"})[p.name] + SOON],
   ["Crawler reads a month", p => String(p.reads)],
   ["Export for your AI", p => p.export ? "Yes" : "No"]
 ];
 // What the page adds around each plan: the line under the price, the checkout link and the renewal terms.
 const CARD = {
-  free: {line: `Try it on ${PLANS.free.stocks} stocks: the latest change and the last 3 months.`, under: "No card needed."},
-  p5:   {badge: "Founding price", line: `Every change and the whole timeline, for up to ${PLANS.p5.stocks} stocks.`, link: STRIPE_LINK_5,
+  free: {line: "Follow 1 company: a phone notification when it files, and its latest change.", under: "No card needed."},
+  p5:   {badge: "Founding price", line: `Every change and every insider trade, for up to ${PLANS.p5.stocks} companies.`, link: STRIPE_LINK_5,
          renew: "$5 a month, renews monthly until you cancel. Cancel anytime online. Founding members keep $5 a month for as long as they stay subscribed."},
   p15:  {line: "Unlimited stocks and the most Crawler reads.", link: STRIPE_LINK_15,
          renew: "$15 a month, renews monthly until you cancel. Cancel anytime online.", soon: "Checkout for the $15 plan opens soon."}
