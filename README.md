@@ -1,5 +1,7 @@
 # The Crawler: landing page
 
+**Since 2026-11-30 this page redirects to the live app's own landing page, https://crawlerapp.up.railway.app/ (`go.js`, plus a meta refresh), keeping `?src=`. Brock's TikTok and Instagram bio links still point here, so they land on the new page. Terms and Privacy are still served here. The rest of this README describes the old page.**
+
 The TikTok bio landing page, live at `https://brock-gorzelanczyk.github.io/crawler/`. A beginner should get it in five seconds: "See what changed in your stocks.", one button, and a real screen from the app (the Home screen, layout A "by feature", on the $5 plan) with the filing page under every number.
 
 Three plans, the same rows as the app (`~/bmg-capital-site/desk/watch/config.js`):
