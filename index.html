@@ -5,10 +5,10 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; media-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>The Crawler · See why your stock moved, with the receipts</title>
-<meta name="description" content="The Crawler reads your stocks' SEC filings and shows every number with the filing and page it came from. Founding members: $5 a month, price locked, cancel anytime. Not investment advice.">
-<meta property="og:title" content="The Crawler · See why your stock moved, with the receipts">
-<meta property="og:description" content="Every number shows its SEC filing and page. Founding members get a weekly email of what changed in their stocks' filings, plus the app when it opens. $5 a month, cancel anytime.">
+<title>The Crawler · What changed in your stocks' SEC filings, with the page</title>
+<meta name="description" content="Every week: what changed in your stocks' SEC filings, with the page. The Crawler reads the filings and shows every number with the filing and page it came from. Founding members: $5 a month, price locked, cancel anytime. Not investment advice.">
+<meta property="og:title" content="The Crawler · What changed in your stocks' SEC filings, with the page">
+<meta property="og:description" content="Every week: what changed in your stocks' SEC filings, with the page. Founding members get a weekly email of what changed in their stocks' filings, plus the app when it opens. $5 a month, cancel anytime.">
 <meta property="og:image" content="assets/crawler-poster.jpg?v=7e10184f">
 <meta name="theme-color" content="#05070c">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -42,7 +42,7 @@
 
   /* intro */
   .eyebrow{font:600 12px/1 'IBM Plex Mono',monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--cyan);margin:0 0 14px}
-  h1{font-weight:900;font-size:clamp(42px,11.5vw,76px);line-height:.98;letter-spacing:-.04em;margin:0 0 18px}
+  h1{font-weight:900;font-size:clamp(38px,10.4vw,70px);line-height:1;letter-spacing:-.04em;margin:0 0 18px}
   h1 em{font-style:normal;color:var(--cyan)}
   .lede{font-size:clamp(18px,4.6vw,21px);color:#c9d1dc;margin:0;max-width:34em;line-height:1.45}
   .sneak{color:var(--cyan);text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:3px;text-decoration-color:rgba(111,244,255,.55)}
@@ -200,8 +200,8 @@
 
   <section class="intro">
     <p class="eyebrow">As seen on TikTok</p>
-    <h1>See why your stock <em>moved</em>, with the receipts.</h1>
-    <p class="lede">The Crawler reads your stocks' SEC filings and shows every number with the <a class="sneak" href="#app">filing and page</a> it came from. Insider sales, new 10-Qs, 8-Ks, big holders. No guessing: if it hasn't read something yet, it says "not read yet".</p>
+    <h1>Every week: <em>what changed</em> in your stocks' SEC filings, with the page.</h1>
+    <p class="lede">See why your stock moved, with the receipts. The Crawler lines up each new 10-K, 10-Q and 8-K against the last one and shows every changed number with the <a class="sneak" href="#app">filing and page</a> it came from. No guessing: if it hasn't read something yet, it says "not read yet".</p>
     <ul class="proof" aria-label="At a glance">
       <li>Every number → <b>its page</b></li>
       <li>10-K · 10-Q · 8-K · Form 4 · 13G</li>
@@ -218,10 +218,10 @@
         <span class="badge">Founding price, locked</span>
         <p class="pname">Founding member</p>
         <p class="price">$5<i>a month</i></p>
-        <p class="pline">Price locked for founding members. Cancel anytime.</p>
+        <p class="pline"><b>Every week: what changed in your stocks' SEC filings, with the page.</b> Price locked for founding members. Cancel anytime.</p>
         <p class="now">What you get now</p>
         <ul class="whys">
-          <li><b>A weekly email</b> of what changed in your stocks' SEC filings</li>
+          <li><b>What changed, every week:</b> an email lining up your stocks' new filings against the last ones</li>
           <li><b>The page for every figure,</b> so you can check it yourself</li>
           <li><b>Insider sales (Form 4), 8-K events, 13G holders</b> and new 10-Ks and 10-Qs</li>
         </ul>
@@ -235,11 +235,11 @@
       <div class="plan free">
         <p class="pname">Waitlist</p>
         <p class="price">Free</p>
-        <p class="pline">Not ready to pay? Hear first when the app opens.</p>
+        <p class="pline">Not ready to pay? Follow the money for free when the app opens.</p>
         <ul class="whys">
-          <li><b>An email the day the app opens</b></li>
-          <li><b>New Crawler videos</b> first</li>
-          <li>The Free plan when it opens: 2 stocks, 3 reads a month</li>
+          <li><b>Follow the Money, free:</b> insider sales, 8-Ks, earnings and big holders on one timeline, each with its page</li>
+          <li><b>An email the day the app opens,</b> plus new Crawler videos first</li>
+          <li>The Free plan: 2 stocks, 3 reads a month</li>
         </ul>
         <a class="pbtn" href="#join" data-plan="waitlist">Join the waitlist free</a>
       </div>
@@ -253,11 +253,12 @@
     <table class="vs">
       <thead><tr><th scope="col"><span class="hp">Feature</span></th><th scope="col" class="f">Free</th><th scope="col" class="p">Paid</th></tr></thead>
       <tbody>
+        <tr><th scope="row">What changed, every week</th><td class="n" aria-label="No">–</td><td class="y">✓</td></tr>
+        <tr><th scope="row">Follow the Money</th><td>Last 3 months</td><td class="y">All time</td></tr>
         <tr><th scope="row">Stocks you follow</th><td>2</td><td class="y">Unlimited</td></tr>
         <tr><th scope="row">Crawler reads a month</th><td>3</td><td class="y">100</td></tr>
         <tr><th scope="row">Weekly digest</th><td>✓</td><td class="y">✓</td></tr>
         <tr><th scope="row">Push alerts</th><td class="n" aria-label="No">–</td><td class="y">✓</td></tr>
-        <tr><th scope="row">What changed</th><td class="n" aria-label="No">–</td><td class="y">✓</td></tr>
         <tr><th scope="row">Promises</th><td class="n" aria-label="No">–</td><td class="y">✓</td></tr>
         <tr><th scope="row">Export for your AI</th><td class="n" aria-label="No">–</td><td class="y">✓</td></tr>
       </tbody>
@@ -280,7 +281,7 @@
       </div>
       <div class="pair" data-show="p">
         <h3>Follow the money</h3>
-        <p>Insider sales, earnings, 8-Ks and big holders on one timeline.</p>
+        <p>Insider sales, earnings, 8-Ks and big holders on one timeline. Free shows the last 3 months; Paid adds all time and insider trade prices.</p>
         <div class="seg" aria-label="Show plan"><button type="button" class="f" data-show="f" aria-pressed="false">Free</button><button type="button" class="p" data-show="p" aria-pressed="true">Paid</button></div>
         <div class="duo">
           <figure class="shot f"><figcaption>Free</figcaption><div class="frame"><img src="assets/app-follow-free.webp?v=9f1d225c" width="600" height="992" decoding="async" alt="Free plan Follow the Money screen for Nvidia: filing pins for the last three months, longer ranges locked"></div></figure>
@@ -311,7 +312,7 @@
             <legend>Your plan</legend>
             <div class="opts">
               <label class="opt"><input type="radio" name="tier" value="sub" checked><div><b>Founding member <em class="tag paid">$5/mo</em></b><span>Weekly email of what changed in your stocks' filings, with pages. Plus the app when it opens.</span></div></label>
-              <label class="opt"><input type="radio" name="tier" value="waitlist"><div><b>Join the waitlist <em class="tag free">Free</em></b><span>An email the day the app opens, plus new videos.</span></div></label>
+              <label class="opt"><input type="radio" name="tier" value="waitlist"><div><b>Join the waitlist <em class="tag free">Free</em></b><span>Follow the Money free when the app opens, plus new videos.</span></div></label>
             </div>
           </fieldset>
 

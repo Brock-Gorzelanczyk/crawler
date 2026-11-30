@@ -40,7 +40,8 @@ async function setup(b, vp, swap) {
     const text = await p.evaluate(() => document.body.innerText);
 
     // the offer and the required words
-    ok(/See why your stock moved, with the receipts\./.test(text), `${vp.name}: pitch headline`);
+    ok(/Every week: what changed in your stocks' SEC filings, with the page\./.test(await p.textContent('h1')) && /See why your stock moved, with the receipts\./.test(await p.textContent('.lede')), `${vp.name}: What changed is the headline, why it moved is the second line`);
+    ok(/Every week: what changed/.test(await p.textContent('.plan.sub .pline')) && /Follow the Money, free/.test(await p.textContent('.plan.free')), `${vp.name}: founding card leads with What changed, Follow the Money in the free tier`);
     ok(/Not investment advice\. Facts from SEC filings, with the page\./.test(text), `${vp.name}: not-advice line on the page`);
     ok(/18\+ only/.test(text) && /I'm 18 or older/.test(text), `${vp.name}: 18+ shown`);
     ok(await p.isVisible('.plan.sub') && /\$5/.test(await p.textContent('.plan.sub .price')) && /Price locked/i.test(await p.textContent('.plan.sub')) && /the app when it opens/i.test(await p.textContent('.plan.sub')), `${vp.name}: founding card at $5 a month, price locked, app when it opens`);
@@ -51,7 +52,7 @@ async function setup(b, vp, swap) {
     ok(/cancel anytime/i.test(await p.textContent('footer .policy')) && /no partial refunds/i.test(await p.textContent('footer .policy')) && await p.isVisible('footer a[href="terms.html#contact"]'), `${vp.name}: footer subscription policy`);
     ok(await p.isHidden('#manage'), `${vp.name}: manage link hidden until the portal link is set`);
     const rows = await p.$$eval('.vs tbody tr', trs => trs.map(tr => [...tr.children].map(c => c.textContent.trim()).join('|')));
-    ok(rows.join(';') === 'Stocks you follow|2|Unlimited;Crawler reads a month|3|100;Weekly digest|✓|✓;Push alerts|–|✓;What changed|–|✓;Promises|–|✓;Export for your AI|–|✓', `${vp.name}: Free vs Paid table ${JSON.stringify(rows)}`);
+    ok(rows.join(';') === 'What changed, every week|–|✓;Follow the Money|Last 3 months|All time;Stocks you follow|2|Unlimited;Crawler reads a month|3|100;Weekly digest|✓|✓;Push alerts|–|✓;Promises|–|✓;Export for your AI|–|✓', `${vp.name}: Free vs Paid table ${JSON.stringify(rows)}`);
     // the app screens load
     await p.locator('#app').scrollIntoViewIfNeeded();
     await p.waitForFunction(() => [...document.querySelectorAll('#app img')].every(i => i.complete), null, {timeout: 10000}).catch(() => {});
