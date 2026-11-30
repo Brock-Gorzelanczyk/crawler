@@ -5,367 +5,487 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; media-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>The Crawler · What changed in your stocks' SEC filings, with the page</title>
-<meta name="description" content="Every week: what changed in your stocks' SEC filings, with the page. The Crawler reads the filings and shows every number with the filing and page it came from. Founding members: $5 a month, price locked, cancel anytime. Not investment advice.">
-<meta property="og:title" content="The Crawler · What changed in your stocks' SEC filings, with the page">
-<meta property="og:description" content="Every week: what changed in your stocks' SEC filings, with the page. Founding members get a weekly email of what changed in their stocks' filings, plus the app when it opens. $5 a month, cancel anytime.">
-<meta property="og:image" content="assets/crawler-poster.jpg?v=7e10184f">
-<meta name="theme-color" content="#05070c">
+<meta name="color-scheme" content="light">
+<title>Crawler · See what changed in your stocks</title>
+<meta name="description" content="Crawler reads each company's SEC filings for you: what's new since last time, and every insider buy and sale. Each fact shows its page. Free to start, paid plans from $5 a month. Not investment advice.">
+<meta property="og:title" content="Crawler · See what changed in your stocks">
+<meta property="og:description" content="What's new in a company's latest SEC filing, and every insider trade on one timeline. Each fact with its page. Free to start.">
+<meta property="og:image" content="https://brock-gorzelanczyk.github.io/crawler/assets/shot-hero.webp?v=745b981a">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="assets/app-icon.png?v=b4a02bd8">
+<link rel="apple-touch-icon" href="assets/app-icon.png?v=b4a02bd8">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
 <style>
-  :root{
-    --bg:#05070c; --panel:#0d1118; --line:#1d2531; --text:#eef2f7; --muted:#8b95a5;
-    --cyan:#6ff4ff; --pink:#ff3da6; --gold:#ffc24d; --green:#2fdc74; --err:#ff6b6b;
-    --r:16px;
-  }
+  /* Same tokens as the app (desk/follow/lib/follow.css): white, ink, pink page tags, red sells, green buys */
+  :root{--ink:#1f2328;--text:#3d4249;--dim:#5f646b;--line:#e7e8ea;--soft:#f6f7f8;--link:#1f4fd1;--tag:#b0149a;--tagbg:#fff0fb;
+    --sale:#d92d20;--buy:#12873a;--blue:#2f5bea;--err:#b42318;--mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;--sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
   *{box-sizing:border-box}
-  html,body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.5 Inter,system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
-  body{overflow-x:hidden}
-  a{color:var(--cyan)}
-  img{max-width:100%}
-  .wrap{max-width:1040px;margin:0 auto;padding:20px 16px 40px}
-  header{display:flex;align-items:center;gap:10px;justify-content:space-between;position:sticky;top:0;z-index:40;margin:-20px -16px 22px;padding:14px 16px;
-    background:rgba(5,7,12,.86);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid transparent;transition:border-color .2s}
-  header.stuck{border-bottom-color:var(--line)}
-  .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;letter-spacing:-.01em;text-decoration:none;color:var(--text)}
+  html{-webkit-text-size-adjust:100%;scroll-padding-top:76px}
+  body{margin:0;background:#fff;color:var(--ink);font:400 17px/1.55 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+  a{color:var(--link)}
+  img{max-width:100%;height:auto;display:block}
+  h1,h2,h3{font-family:var(--sans);color:var(--ink)}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 16px}
+  .pg{font:600 15px/1.3 var(--mono);background:var(--tagbg);color:var(--tag);border-radius:6px;padding:2px 7px;white-space:nowrap}
+
+  /* header */
+  .top{position:sticky;top:0;z-index:40;background:rgba(255,255,255,.95);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-bottom:1px solid transparent;transition:border-color .2s}
+  .top.stuck{border-bottom-color:var(--line)}
+  .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:1080px;margin:0 auto;padding:8px 16px;min-height:62px}
+  .brand{display:flex;align-items:center;gap:10px;min-height:44px;color:var(--ink);text-decoration:none;font:700 21px/1 var(--sans);letter-spacing:-.01em}
+  .brand img{width:34px;height:34px;border-radius:9px}
   .nav{display:flex;align-items:center;gap:4px}
-  .nav a{color:var(--muted);text-decoration:none;font:600 14px Inter,sans-serif;padding:8px 10px;border-radius:10px;white-space:nowrap}
-  .nav a:hover{color:var(--text);background:var(--panel)}
-  .nav a.get{color:#fff;background:var(--pink);padding:8px 14px}
-  @media(max-width:520px){.nav a.opt-nav{display:none}}
-  .sec{margin-top:60px}
-  .sec-h{font-size:clamp(30px,6.4vw,44px);font-weight:900;letter-spacing:-.03em;line-height:1.05;margin:0 0 10px}
-  .sec-sub{color:#c9d1dc;margin:0 0 22px;font-size:17px;max-width:40em}
-  #plans,#compare,#app,#how{scroll-margin-top:76px}
+  .nav a.l{display:none;align-items:center;min-height:44px;padding:0 12px;border-radius:10px;color:var(--dim);text-decoration:none;font-weight:600;font-size:16px}
+  .nav a.l:hover{color:var(--ink);background:var(--soft)}
+  @media(min-width:760px){.nav a.l{display:inline-flex}}
 
-  /* intro */
-  .eyebrow{font:600 12px/1 'IBM Plex Mono',monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--cyan);margin:0 0 14px}
-  h1{font-weight:900;font-size:clamp(38px,10.4vw,70px);line-height:1;letter-spacing:-.04em;margin:0 0 18px}
-  h1 em{font-style:normal;color:var(--cyan)}
-  .lede{font-size:clamp(18px,4.6vw,21px);color:#c9d1dc;margin:0;max-width:34em;line-height:1.45}
-  .sneak{color:var(--cyan);text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:3px;text-decoration-color:rgba(111,244,255,.55)}
-  .proof{list-style:none;padding:0;margin:22px 0 0;display:flex;flex-wrap:wrap;gap:8px}
-  .proof li{font:600 12.5px 'IBM Plex Mono',monospace;color:#c9d1dc;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:7px 12px}
-  .proof b{color:var(--cyan);font-weight:600}
-  .notadv{margin:18px 0 0;font-weight:700;font-size:15px;color:var(--text)}
-  .notadv span{color:var(--muted);font-weight:500}
+  /* buttons */
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:54px;padding:0 24px;border:0;border-radius:14px;background:var(--ink);color:#fff;
+    font:600 18px/1.2 var(--sans);text-decoration:none;text-align:center;cursor:pointer;transition:transform .08s,filter .15s}
+  .btn:hover{filter:brightness(1.25)} .btn:active{transform:translateY(1px)}
+  .btn.sm{min-height:44px;padding:0 16px;font-size:16px;border-radius:12px}
+  .btn.ghost{background:#fff;color:var(--ink);border:1.5px solid #cfd2d6}
+  .btn.ghost:hover{filter:none;border-color:var(--ink)}
+  .btn.wide{display:flex;width:100%}
+  .btn:disabled,.btn[aria-disabled="true"]{background:#eef0f2;color:var(--dim);border:1.5px dashed #cfd2d6;cursor:not-allowed;filter:none;transform:none}
+  .btn:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid var(--link);outline-offset:2px}
 
-  /* plans */
-  .plans{display:grid;gap:16px;grid-template-columns:1fr}
-  @media(min-width:860px){.plans{grid-template-columns:1fr 1.25fr;align-items:stretch}}
-  .plan{position:relative;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:24px 20px 20px}
-  .plan.sub{border-color:rgba(255,61,166,.6);box-shadow:0 0 0 1px rgba(255,61,166,.25),0 20px 60px rgba(255,61,166,.12)}
-  .plan .badge{position:absolute;top:-12px;left:20px;font:700 11px 'IBM Plex Mono',monospace;letter-spacing:.08em;text-transform:uppercase;padding:4px 9px;border-radius:999px;background:var(--pink);color:#fff}
-  .pname{font-weight:800;font-size:21px;margin:0}
-  .price{font-weight:900;font-size:clamp(48px,13vw,60px);letter-spacing:-.04em;line-height:1;margin:12px 0 6px}
-  .price i{font:500 16px Inter,sans-serif;font-style:normal;color:var(--muted);letter-spacing:0;margin-left:6px}
-  .plan.free .price{color:var(--green)} .plan.sub .price{color:var(--pink)}
-  .pline{color:#c9d1dc;font-size:16px;margin:4px 0 16px}
-  .now{font:700 11.5px 'IBM Plex Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--pink);margin:4px 0 8px}
-  .now.later{color:var(--muted);margin-top:16px}
-  .whys{list-style:none;padding:0;margin:0;display:grid;gap:9px}
-  .whys li{color:#c9d1dc;font-size:16px;line-height:1.45;padding-left:24px;position:relative}
-  .whys li::before{content:"✓";position:absolute;left:0;color:var(--pink);font-weight:700}
-  .plan.free .whys li::before{color:var(--green)}
-  .whys li b{color:var(--text)}
-  .plan .whys{flex:1;align-content:start;margin-bottom:20px}
-  .pbtn{display:flex;align-items:center;justify-content:center;min-height:54px;border-radius:12px;font:800 17px Inter,sans-serif;text-decoration:none;text-align:center;padding:0 12px}
-  .plan.free .pbtn{background:transparent;color:var(--green);border:1.5px solid rgba(47,220,116,.6)}
-  .plan.sub .pbtn{background:var(--pink);color:#fff;box-shadow:0 10px 30px rgba(255,61,166,.3)}
-  .renew{font-size:13.5px;color:#c9d1dc;margin:10px 2px 0;line-height:1.45}
-  .renew a{color:var(--cyan)}
-  @media(max-width:859px){.plan.sub{order:1}.plan.free{order:2}}
-  .plans-fine{color:var(--muted);font-size:14px;margin:16px 0 0}
+  /* hero */
+  .hero{display:grid;gap:30px;padding:26px 0 8px}
+  @media(min-width:880px){.hero{grid-template-columns:1.1fr .9fr;align-items:center;gap:48px;padding:56px 0 24px}}
+  h1{font-weight:700;font-size:clamp(40px,11vw,66px);line-height:1.02;letter-spacing:-.03em;margin:0 0 16px}
+  .lede{font-size:clamp(19px,5vw,22px);line-height:1.45;color:var(--text);margin:0 0 26px;max-width:30em}
+  .hero .btn{width:100%;max-width:420px}
+  .under{font-size:15px;color:var(--dim);margin:14px 0 0}
+  .under b{color:var(--ink);font-weight:600}
+  .phone{position:relative;width:min(330px,86vw);margin:0 auto;border:9px solid var(--ink);border-bottom:0;border-radius:42px 42px 0 0;overflow:hidden;background:#fff;
+    box-shadow:0 30px 60px -20px rgba(31,35,40,.35)}
+  .phone::before{content:"";position:absolute;top:8px;left:50%;width:84px;height:22px;margin-left:-42px;border-radius:12px;background:var(--ink);z-index:2}
+  .phone img{width:100%;padding-top:34px}
+  .phone::after{content:"";position:absolute;left:0;right:0;bottom:0;height:90px;background:linear-gradient(rgba(255,255,255,0),#fff)}
+  .hero-fig{margin:0}
+  .hero-fig figcaption{max-width:330px;margin:12px auto 0;font-size:14px;line-height:1.45;color:var(--dim);text-align:center;overflow-wrap:anywhere}
 
-  /* free vs paid */
-  .vs{width:100%;border-collapse:collapse;font-size:clamp(15px,4vw,17px);background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
-  .vs th,.vs td{padding:13px 12px;border-top:1px solid var(--line);text-align:center;vertical-align:middle}
-  .vs thead th{border-top:0;font:700 12px 'IBM Plex Mono',monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-  .vs thead th.p{color:var(--pink)} .vs thead th.f{color:var(--green)}
-  .vs th[scope=row]{text-align:left;font-weight:600;color:var(--text)}
-  .vs td{color:#c9d1dc;width:27%}
-  .vs td.y{color:var(--pink);font-weight:800}
-  .vs td.n{color:#4a5566}
-  .vs-note{color:var(--muted);font-size:14px;margin:12px 0 0}
+  /* sections */
+  section.sec{padding:56px 0 0}
+  @media(min-width:880px){section.sec{padding-top:88px}}
+  .eyebrow{font:600 15px/1.2 var(--mono);color:var(--tag);margin:0 0 10px;letter-spacing:.02em}
+  h2{font-weight:700;font-size:clamp(30px,7.6vw,44px);line-height:1.08;letter-spacing:-.025em;margin:0 0 12px}
+  .sub{font-size:18px;color:var(--text);margin:0 0 28px;max-width:36em}
+  .center{text-align:center}.center .sub{margin-left:auto;margin-right:auto}
 
-  /* app screens */
-  .pairs{display:grid;gap:28px;grid-template-columns:1fr}
-  @media(min-width:860px){.pairs{grid-template-columns:1fr 1fr}}
-  .pair h3{font-size:20px;font-weight:800;margin:0 0 4px;letter-spacing:-.01em}
-  .pair p{color:var(--muted);font-size:15px;margin:0 0 14px}
-  .duo{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-  .shot{margin:0;position:relative}
-  .shot .frame{border-radius:18px;overflow:hidden;border:1px solid var(--line);background:#fff;position:relative;box-shadow:0 20px 50px rgba(0,0,0,.5)}
-  .shot .frame::after{content:"";position:absolute;left:0;right:0;bottom:0;height:22%;background:linear-gradient(rgba(5,7,12,0),rgba(5,7,12,.9))}
-  .shot img{display:block;width:100%;height:auto}
-  .shot figcaption{font:700 12px 'IBM Plex Mono',monospace;letter-spacing:.08em;text-transform:uppercase;margin:0 0 8px}
-  .shot.f figcaption{color:var(--green)} .shot.p figcaption{color:var(--pink)}
-  .shot.p .frame{border-color:rgba(255,61,166,.55)}
-  .proto{color:var(--muted);font-size:14px;margin:18px 0 0}
-  .seg{display:none}
-  @media(max-width:639px){   /* phones: one screen at a time, full width, with a Free / Paid switch */
-    .seg{display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:4px;margin:0 0 12px}
-    .seg button{flex:1;min-height:44px;width:auto;border-radius:9px;background:transparent;color:var(--muted);box-shadow:none;font:800 16px Inter,sans-serif}
-    .seg button[aria-pressed=true]{background:var(--pink);color:#fff}
-    .seg button.f[aria-pressed=true]{background:var(--green);color:#00210d}
-    .duo{grid-template-columns:1fr}
-    .pair[data-show=p] .shot.f,.pair[data-show=f] .shot.p{display:none}
-    .shot figcaption{display:none}
-  }
+  /* features: text and a real screen, side by side on wide screens */
+  .feat{display:grid;gap:22px;align-items:center;padding:26px 0;border-top:1px solid var(--line)}
+  .feat:first-of-type{border-top:0}
+  @media(min-width:880px){.feat{grid-template-columns:1fr 1fr;gap:56px;padding:44px 0}.feat.flip .shot{order:-1}}
+  .feat h3{font-size:clamp(24px,6vw,30px);line-height:1.15;letter-spacing:-.015em;margin:0 0 10px}
+  .feat p{margin:0 0 14px;color:var(--text)}
+  .num{display:inline-flex;align-items:center;gap:8px;font:600 15px/1 var(--mono);color:var(--dim);margin:0 0 12px}
+  .num i{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ink);color:#fff;font-style:normal}
+  .example{background:var(--soft);border-radius:14px;padding:14px 16px;margin:6px 0 0;font-size:16px;line-height:1.55;color:var(--ink)}
+  .example .k{display:block;font:600 14px/1.3 var(--mono);color:var(--dim);margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em}
+  .example .pgs{display:flex;flex-wrap:wrap;gap:6px 8px;margin-top:8px}
+  .shot{margin:0;max-width:420px;width:100%;justify-self:center}
+  .shot .card{border:1px solid var(--line);border-radius:22px;overflow:hidden;background:#fff;box-shadow:0 18px 40px -18px rgba(31,35,40,.28)}
+  .shot figcaption{font-size:14px;line-height:1.45;color:var(--dim);margin:10px 4px 0;overflow-wrap:anywhere}
+  .legend{display:flex;flex-wrap:wrap;gap:8px 14px;margin:4px 0 0;padding:0;list-style:none;font-size:16px;color:var(--text)}
+  .legend li{display:flex;align-items:center;gap:7px}
+  .dot{width:12px;height:12px;border-radius:50%;flex:none}.dot.s{background:var(--sale)}.dot.b{background:var(--buy)}.dot.f{background:#475467;border-radius:3px}
+  .cov{display:flex;gap:12px;align-items:flex-start;border:1.5px dashed #cfd2d6;border-radius:16px;padding:16px;margin:10px 0 0;font-size:16px;color:var(--text)}
+  .cov b{color:var(--ink)}
+  .cov svg{flex:none;width:24px;height:24px;margin-top:1px;stroke:var(--ink);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
-  /* the crawler clip */
-  .phone{position:relative;width:min(340px,82vw);aspect-ratio:9/16;border-radius:28px;overflow:hidden;border:1px solid var(--line);
-    box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 0 6px #0b0f15,0 0 60px rgba(111,244,255,.12);margin:6px auto 0;background:#000}
-  .phone .clip{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-  .phone-hint{text-align:center;color:var(--muted);font:500 12px 'IBM Plex Mono',monospace;margin:12px 0 0}
+  /* also in the app */
+  .extras{display:grid;gap:12px;grid-template-columns:1fr;margin:0;padding:0;list-style:none}
+  @media(min-width:700px){.extras{grid-template-columns:1fr 1fr}}
+  .extras li{display:flex;gap:14px;align-items:flex-start;border:1px solid var(--line);border-radius:16px;padding:16px}
+  .extras svg{flex:none;width:28px;height:28px;stroke:var(--ink);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;margin-top:2px}
+  .extras b{display:block;font-size:18px;margin-bottom:2px}
+  .extras span{color:var(--text);font-size:16px}
+  .soon{display:inline-block;font:600 14px/1 var(--mono);color:var(--dim);background:#eef0f2;border-radius:999px;padding:4px 8px;margin-left:6px;vertical-align:2px;letter-spacing:.02em}
 
-  /* the form */
-  .card{max-width:600px;margin:60px auto 0;scroll-margin-top:84px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:22px 18px}
-  @media(min-width:860px){.card{padding:28px 26px}}
-  .card h2{font-size:26px;font-weight:800;letter-spacing:-.02em;margin:0 0 4px}
-  .card .sub{color:var(--muted);margin:0 0 18px;font-size:15px}
-  .count{display:inline-flex;align-items:center;gap:8px;font:600 12px 'IBM Plex Mono',monospace;color:var(--green);margin-bottom:12px}
-  .count i{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green)}
-  label{display:block;font-weight:600;font-size:14px;margin:0 0 6px}
-  label small{font-weight:500;color:var(--muted)}
-  .field{margin-bottom:14px}
-  input[type=tel],input[type=email],input[type=text]{width:100%;height:50px;border-radius:12px;border:1px solid #2a3442;background:#070a10;color:var(--text);
-    font:500 17px Inter,sans-serif;padding:0 14px;outline:none;transition:border-color .15s, box-shadow .15s;-webkit-appearance:none;appearance:none}
-  input:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(111,244,255,.18)}
+  /* get it on your phone */
+  .steps{display:grid;gap:16px;margin:0;padding:0;list-style:none;counter-reset:st}
+  @media(min-width:880px){.steps{grid-template-columns:repeat(3,1fr);gap:22px}}
+  .step{display:grid;grid-template-columns:96px 1fr;gap:16px;align-items:start;border:1px solid var(--line);border-radius:20px;padding:16px}
+  @media(min-width:880px){.step{grid-template-columns:1fr;justify-items:center;text-align:center;padding:24px 20px}}
+  .step svg.ph{width:96px;height:auto}
+  @media(min-width:880px){.step svg.ph{width:132px}}
+  .step h3{font-size:20px;line-height:1.25;margin:2px 0 6px}
+  .step h3 i{font-style:normal;color:var(--dim);font-family:var(--mono);font-size:16px;margin-right:6px}
+  .step p{margin:0 0 8px;font-size:16px;color:var(--text)}
+  .step p b{color:var(--ink)}
+  .step .btn{margin-top:6px}
+  .tip{font-size:15px!important;color:var(--dim)!important}
+
+  /* plans (rendered by app.js from PLANS, the same numbers as the app's config.js) */
+  .plans{display:grid;gap:18px;grid-template-columns:1fr}
+  @media(min-width:900px){.plans{grid-template-columns:repeat(3,1fr);align-items:stretch}}
+  .plan{position:relative;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:22px;padding:24px 20px 20px;background:#fff}
+  .plan.hi{border:2px solid var(--ink);box-shadow:0 20px 44px -22px rgba(31,35,40,.4)}
+  .plan .badge{position:absolute;top:-14px;left:18px;margin:0;font:600 14px/1 var(--mono);background:var(--ink);color:#fff;border-radius:999px;padding:7px 11px}
+  .pname{font-size:20px;margin:0}
+  .price{margin:8px 0 4px;font-size:16px;color:var(--dim)}
+  .price b{font-size:48px;line-height:1;letter-spacing:-.03em;color:var(--ink);margin-right:4px}
+  .pline{margin:6px 0 16px;color:var(--text);font-size:16px;min-height:3em}
+  .renew{font-size:15px;line-height:1.45;color:var(--dim);margin:10px 0 0}
+  .rows{list-style:none;margin:18px 0 0;padding:16px 0 0;border-top:1px solid var(--line);display:grid;gap:12px}
+  .rows li{display:grid;gap:1px}
+  .rows .k{font-size:14px;color:var(--dim);font-weight:500}
+  .rows .v{font-size:16px;color:var(--ink);font-weight:600}
+  .rows .v.no{color:var(--dim);font-weight:500}
+  .plans-note{font-size:15px;color:var(--dim);margin:18px 0 0;max-width:46em}
+
+  /* waitlist */
+  .card{max-width:600px;margin:0 auto;border:1px solid var(--line);border-radius:22px;padding:24px 18px;background:var(--soft)}
+  @media(min-width:700px){.card{padding:32px 30px}}
+  .card h2{font-size:clamp(28px,7vw,36px)}
+  label{display:block;font-weight:600;font-size:16px;margin:0 0 6px}
+  label small{font-weight:500;color:var(--dim);font-size:15px}
+  .field{margin:0 0 14px}
+  input[type=email],input[type=tel],input[type=text]{width:100%;height:54px;border-radius:12px;border:1.5px solid #cfd2d6;background:#fff;color:var(--ink);
+    font:500 17px var(--sans);padding:0 14px;outline:none;-webkit-appearance:none;appearance:none}
+  input:focus{border-color:var(--ink)}
   input.bad{border-color:var(--err)}
-  .hint{font-size:13px;color:var(--err);margin-top:6px;min-height:0}
-  fieldset{border:0;padding:0;margin:4px 0 14px;min-width:0}
-  legend{font-weight:600;font-size:14px;margin-bottom:8px;padding:0}
-  .opts{display:grid;gap:8px}
-  .opt{display:flex;gap:12px;align-items:flex-start;border:1px solid #2a3442;border-radius:12px;padding:12px 14px;cursor:pointer;background:#070a10;transition:border-color .15s,background .15s}
-  .opt:has(input:checked){border-color:var(--green);background:rgba(47,220,116,.06)}
-  .opt input{margin:3px 0 0;accent-color:var(--green);width:18px;height:18px;flex:none}
-  .opt b{display:block;font-size:15.5px}
-  .opt span{display:block;color:var(--muted);font-size:13.5px}
-  .opt:has(input[value=sub]:checked){border-color:var(--pink);background:rgba(255,61,166,.07)}
-  .opt input[value=sub]{accent-color:var(--pink)}
-  .opt.flash{animation:flash .9s ease}
-  @keyframes flash{0%{box-shadow:0 0 0 0 rgba(255,61,166,.7)}100%{box-shadow:0 0 0 14px rgba(255,61,166,0)}}
-  .tag{font:600 12px 'IBM Plex Mono',monospace;font-style:normal;margin-left:6px;padding:2px 7px;border-radius:6px;vertical-align:1px}
-  .tag.free{color:var(--green);background:rgba(47,220,116,.12)}
-  .tag.paid{color:#fff;background:rgba(255,61,166,.28)}
-  .consent{display:flex;gap:10px;align-items:flex-start;font-size:12.5px;line-height:1.45;color:var(--muted);margin:6px 0 12px;font-weight:400}
-  .consent input{margin-top:2px;accent-color:var(--cyan);width:18px;height:18px;flex:none}
-  .consent.age{font-size:14px;color:#c9d1dc}
-  .consent.age b{color:var(--text)}
-  .terms{display:none;font-size:14px;color:#c9d1dc;margin:4px 2px 14px;line-height:1.5;border-left:3px solid var(--pink);padding:2px 0 2px 12px}
-  .terms b{color:var(--text)}
-  .terms.on{display:block}
-  button{width:100%;min-height:56px;border:0;border-radius:12px;background:var(--green);color:#00210d;font:800 18px Inter,sans-serif;cursor:pointer;
-    box-shadow:0 10px 30px rgba(47,220,116,.22);transition:transform .08s, filter .15s;padding:0 12px}
-  button:hover{filter:brightness(1.05)} button:active{transform:translateY(1px)}
-  button:disabled{opacity:.6;cursor:default}
-  button.paid{background:var(--pink);color:#fff;box-shadow:0 10px 30px rgba(255,61,166,.3)}
-  .formerr{color:var(--err);font-size:14px;margin:10px 0 0;min-height:0}
+  .hint{font-size:15px;color:var(--err);margin-top:6px}
+  .hint:empty{display:none}
+  details.more{margin:0 0 14px}
+  details.more>summary{display:flex;align-items:center;min-height:44px;cursor:pointer;font-weight:600;color:var(--link);list-style:none}
+  details.more>summary::-webkit-details-marker{display:none}
+  details.more>summary::before{content:"+";display:inline-grid;place-items:center;width:22px;height:22px;margin-right:8px;border-radius:50%;border:1.5px solid currentColor;font-weight:700;line-height:1}
+  details.more[open]>summary::before{content:"-"}
+  details.more .inner{padding-top:8px}
+  .check{display:flex;gap:12px;align-items:flex-start;font-size:16px;line-height:1.5;color:var(--text);margin:4px 0 14px;font-weight:400;cursor:pointer}
+  .check input{flex:none;width:22px;height:22px;margin:1px 0 0;accent-color:var(--ink)}
+  .check[hidden]{display:none}
+  .formerr{color:var(--err);font-size:15px;margin:10px 0 0}
+  .formerr:empty{display:none}
   .done{display:none;text-align:center;padding:12px 0}
   .done.on{display:block}
-  .done .big{font-size:44px;line-height:1;margin-bottom:10px}
-  .done h3{font-size:22px;margin:0 0 6px}
-  .done p{color:var(--muted);margin:0}
+  .done .big{display:inline-grid;place-items:center;width:56px;height:56px;border-radius:50%;background:var(--ink);color:#fff;font-size:28px;margin-bottom:10px}
+  .done h3{font-size:24px;margin:0 0 6px}
+  .done p{color:var(--text);margin:0}
   .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 
-  footer{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:13.5px;display:flex;flex-wrap:wrap;gap:8px 18px}
-  footer .grow{flex:1 1 auto}
-  footer .policy{flex-basis:100%;font-size:12.5px;line-height:1.5}
+  /* the clip */
+  .clipbox{position:relative;width:min(320px,80vw);aspect-ratio:9/16;margin:0 auto;border:9px solid var(--ink);border-radius:38px;overflow:hidden;background:#000;
+    box-shadow:0 30px 60px -20px rgba(31,35,40,.35)}
+  .clipbox .clip{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  .cliphint{text-align:center;color:var(--dim);font-size:15px;margin:12px 0 0}
+
+  /* FAQ */
+  .faq{max-width:760px;margin:0 auto;border-top:1px solid var(--line)}
+  .faq details{border-bottom:1px solid var(--line)}
+  .faq summary{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:60px;padding:12px 2px;cursor:pointer;list-style:none;font-size:18px;font-weight:600;line-height:1.35}
+  .faq summary::-webkit-details-marker{display:none}
+  .faq summary::after{content:"+";flex:none;display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--soft);font-size:20px;font-weight:600;line-height:1}
+  .faq details[open] summary::after{content:"-"}
+  .faq .a{padding:0 2px 18px;color:var(--text)}
+  .faq .a p{margin:0 0 10px}
+
+  /* footer */
+  footer{margin-top:72px;border-top:1px solid var(--line);background:var(--soft)}
+  footer .wrap{padding-top:28px;padding-bottom:110px;font-size:15px;color:var(--dim)}
+  @media(min-width:760px){footer .wrap{padding-bottom:40px}}
+  footer p{margin:0 0 12px;max-width:52em}
+  footer .na{font-size:16px;color:var(--ink);font-weight:600}
+  footer .links{display:flex;flex-wrap:wrap;gap:4px 6px;margin:0 0 14px;padding:0;list-style:none}
+  footer .links a{display:inline-flex;align-items:center;min-height:44px;padding:0 8px;margin-left:-8px;font-weight:600;color:var(--ink)}
   footer [hidden]{display:none}
+
+  /* phones: a pinned "See plans" button once the hero button has scrolled away */
   .cta{display:none}
-  @media(max-width:760px){
-    .cta{display:flex;align-items:center;justify-content:center;gap:8px;position:fixed;z-index:50;left:16px;right:16px;bottom:calc(14px + env(safe-area-inset-bottom));
-      height:54px;border-radius:14px;background:var(--pink);color:#fff;font:800 18px Inter,sans-serif;text-decoration:none;
-      box-shadow:0 10px 30px rgba(0,0,0,.55),0 0 24px rgba(255,61,166,.35);transition:opacity .2s,transform .2s}
+  @media(max-width:759px){
+    .cta{display:flex;position:fixed;z-index:50;left:16px;right:16px;bottom:calc(14px + env(safe-area-inset-bottom));box-shadow:0 12px 30px -8px rgba(31,35,40,.55);
+      transition:opacity .2s,transform .2s}
     .cta.off{opacity:0;transform:translateY(24px);pointer-events:none}
   }
+  .toast{position:fixed;left:16px;right:16px;bottom:84px;z-index:60;max-width:520px;margin:0 auto;background:var(--ink);color:#fff;border-radius:12px;padding:12px 14px;font-size:15px;display:none}
+  .toast.on{display:block}
+  @media (prefers-reduced-motion: reduce){*{scroll-behavior:auto!important;transition:none!important}}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header id="top">
-    <a class="brand" href="./" aria-label="BMG Capital">
-      <svg width="30" height="22" viewBox="0 0 30 22" aria-hidden="true"><path d="M2 19 L11 10.5 L16.5 15 L26 5" fill="none" stroke="#6ff4ff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="26" cy="5" r="3.8" fill="#6ff4ff"/></svg>
-      BMG Capital
-    </a>
+<header class="top" id="top">
+  <div class="bar">
+    <a class="brand" href="./" aria-label="Crawler, home"><img src="assets/app-icon.png?v=b4a02bd8" width="34" height="34" alt="">Crawler</a>
     <nav class="nav" aria-label="On this page">
-      <a class="opt-nav" href="#app">The app</a>
-      <a class="opt-nav" href="#compare">Free vs Paid</a>
-      <a class="get" href="#join" data-plan="sub">Join · $5/mo</a>
+      <a class="l" href="#how">How it works</a>
+      <a class="l" href="#plans">Plans</a>
+      <a class="l" href="#faq">FAQ</a>
+      <a class="btn sm" href="#plans" id="nav-plans">See plans</a>
     </nav>
-  </header>
+  </div>
+</header>
 
-  <section class="intro">
-    <p class="eyebrow">As seen on TikTok</p>
-    <h1>Every week: <em>what changed</em> in your stocks' SEC filings, with the page.</h1>
-    <p class="lede">See why your stock moved, with the receipts. The Crawler lines up each new 10-K, 10-Q and 8-K against the last one and shows every changed number with the <a class="sneak" href="#app">filing and page</a> it came from. No guessing: if it hasn't read something yet, it says "not read yet".</p>
-    <ul class="proof" aria-label="At a glance">
-      <li>Every number → <b>its page</b></li>
-      <li>10-K · 10-Q · 8-K · Form 4 · 13G</li>
-      <li>No AI guesses</li>
-    </ul>
-    <p class="notadv">Not investment advice. <span>Facts from SEC filings, with the page.</span></p>
-  </section>
-
-  <section class="sec" id="plans" aria-labelledby="plans-h">
-    <h2 class="sec-h" id="plans-h">Be a founding member.</h2>
-    <p class="sec-sub">The app is still being built. Founding members get the weekly filings email now, the app when it opens, and $5 a month locked in for as long as they stay.</p>
-    <div class="plans">
-      <div class="plan sub">
-        <span class="badge">Founding price, locked</span>
-        <p class="pname">Founding member</p>
-        <p class="price">$5<i>a month</i></p>
-        <p class="pline"><b>Every week: what changed in your stocks' SEC filings, with the page.</b> Price locked for founding members. Cancel anytime.</p>
-        <p class="now">What you get now</p>
-        <ul class="whys">
-          <li><b>What changed, every week:</b> an email lining up your stocks' new filings against the last ones</li>
-          <li><b>The page for every figure,</b> so you can check it yourself</li>
-          <li><b>Insider sales (Form 4), 8-K events, 13G holders</b> and new 10-Ks and 10-Qs</li>
-        </ul>
-        <p class="now later">When the app opens</p>
-        <ul class="whys">
-          <li><b>The app when it opens,</b> with every Paid feature, at your locked $5</li>
-        </ul>
-        <a class="pbtn" href="#join" data-plan="sub">Become a founding member · $5/mo</a>
-        <p class="renew">$5/month, renews monthly until you cancel. Cancel anytime online in one click. <a href="terms.html">Terms</a></p>
-      </div>
-      <div class="plan free">
-        <p class="pname">Waitlist</p>
-        <p class="price">Free</p>
-        <p class="pline">Not ready to pay? Follow the money for free when the app opens.</p>
-        <ul class="whys">
-          <li><b>Follow the Money, free:</b> insider sales, 8-Ks, earnings and big holders on one timeline, each with its page</li>
-          <li><b>An email the day the app opens,</b> plus new Crawler videos first</li>
-          <li>The Free plan: 2 stocks, 3 reads a month</li>
-        </ul>
-        <a class="pbtn" href="#join" data-plan="waitlist">Join the waitlist free</a>
-      </div>
+<main>
+<div class="wrap">
+  <section class="hero" aria-labelledby="hero-h">
+    <div>
+      <h1 id="hero-h">See what changed in your stocks.</h1>
+      <p class="lede">The Crawler reads each company's SEC filings for you: what's new since last time, and every insider buy and sale. Each fact shows its page.</p>
+      <a class="btn" id="hero-go" data-app href="#waitlist"><span data-app-label>Join the free waitlist</span></a>
+      <p class="under"><b>Free to start.</b> Paid plans from $5 a month. Not investment advice.</p>
     </div>
-    <p class="plans-fine">18+ only. Payment is handled by Stripe; we never see your card.</p>
-  </section>
-
-  <section class="sec" id="compare" aria-labelledby="compare-h">
-    <h2 class="sec-h" id="compare-h">Free vs Paid.</h2>
-    <p class="sec-sub">The plans in the app when it opens. Founding members get Paid for $5 a month.</p>
-    <table class="vs">
-      <thead><tr><th scope="col"><span class="hp">Feature</span></th><th scope="col" class="f">Free</th><th scope="col" class="p">Paid</th></tr></thead>
-      <tbody>
-        <tr><th scope="row">What changed, every week</th><td class="n" aria-label="No">–</td><td class="y">✓</td></tr>
-        <tr><th scope="row">Follow the Money</th><td>Last 3 months</td><td class="y">All time</td></tr>
-        <tr><th scope="row">Stocks you follow</th><td>2</td><td class="y">Unlimited</td></tr>
-        <tr><th scope="row">Crawler reads a month</th><td>3</td><td class="y">100</td></tr>
-        <tr><th scope="row">Weekly digest</th><td>✓</td><td class="y">✓</td></tr>
-        <tr><th scope="row">Push alerts</th><td class="n" aria-label="No">–</td><td class="y">✓</td></tr>
-        <tr><th scope="row">Promises</th><td class="n" aria-label="No">–</td><td class="y">✓</td></tr>
-        <tr><th scope="row">Export for your AI</th><td class="n" aria-label="No">–</td><td class="y">✓</td></tr>
-      </tbody>
-    </table>
-    <p class="vs-note">Filings already in the Crawler's library don't use up a read. "What changed" lines up a company's new filing against the last one. "Promises" checks what a company said it would do against what its next filing shows, both with the page.</p>
-  </section>
-
-  <section class="sec" id="app" aria-labelledby="app-h">
-    <h2 class="sec-h" id="app-h">The app, Free and Paid.</h2>
-    <p class="sec-sub">Screens from the prototype. Every figure carries its filing and page.</p>
-    <div class="pairs">
-      <div class="pair" data-show="p">
-        <h3>Your watchlist</h3>
-        <p>What's new in each filing, and when the next one is due.</p>
-        <div class="seg" aria-label="Show plan"><button type="button" class="f" data-show="f" aria-pressed="false">Free</button><button type="button" class="p" data-show="p" aria-pressed="true">Paid</button></div>
-        <div class="duo">
-          <figure class="shot f"><figcaption>Free</figcaption><div class="frame"><img src="assets/app-home-free.webp?v=ca4b7012" width="600" height="1062" decoding="async" alt="Free plan home screen: two stocks, Microsoft and Apple, each with one sales figure and its filing page, and the date the next 10-Q is due"></div></figure>
-          <figure class="shot p"><figcaption>Paid</figcaption><div class="frame"><img src="assets/app-home-v2.webp?v=8a145073" width="600" height="1062" decoding="async" alt="Paid plan home screen: upcoming SEC deadlines for every stock, and cards tagged New 10-Q and Insider sales, each figure with its filing page"></div></figure>
-        </div>
-      </div>
-      <div class="pair" data-show="p">
-        <h3>Follow the money</h3>
-        <p>Insider sales, earnings, 8-Ks and big holders on one timeline. Free shows the last 3 months; Paid adds all time and insider trade prices.</p>
-        <div class="seg" aria-label="Show plan"><button type="button" class="f" data-show="f" aria-pressed="false">Free</button><button type="button" class="p" data-show="p" aria-pressed="true">Paid</button></div>
-        <div class="duo">
-          <figure class="shot f"><figcaption>Free</figcaption><div class="frame"><img src="assets/app-follow-free.webp?v=9f1d225c" width="600" height="992" decoding="async" alt="Free plan Follow the Money screen for Nvidia: filing pins for the last three months, longer ranges locked"></div></figure>
-          <figure class="shot p"><figcaption>Paid</figcaption><div class="frame"><img src="assets/app-follow-v2.webp?v=83a3af47" width="600" height="992" decoding="async" alt="Paid plan Follow the Money screen for Nvidia: the price per share of each insider sale from Form 4, with every other filing pinned underneath"></div></figure>
-        </div>
-      </div>
-    </div>
-    <p class="proto">Prototype screens; the app isn't open yet. Founding members get the weekly email until it does.</p>
+    <figure class="hero-fig">
+      <div class="phone"><img src="assets/shot-hero.webp?v=745b981a" width="680" height="1064" fetchpriority="high"
+        alt="The app's Home screen for Nvidia. What changed: biggest customer went from 12% of revenue to 22%, 10-K page 41. Insider trades and filings: a 3-month timeline with insider sales in red, then Nov 23 an 8-K about officers or directors (page 2), Nov 19 Timothy S. Teter sold $4.5M (Form 4, page 1), Nov 18 revenue $115.8B (8-K, page 9)."></div>
+      <figcaption>A real screen from the app (Nvidia, $5 plan). 12% and 22%: 10-K for fiscal 2025 and for fiscal 2026, p. 41 each. $4.5M: Form 4 filed Nov 23, 2026, p. 1. $115.8B: 8-K filed Nov 17, 2026, p. 9. The 10 pins (6 of them insider sales) are filings from Aug 28 to Nov 27, 2026: each opens its filing and page.</figcaption>
+    </figure>
   </section>
 
   <section class="sec" id="how" aria-labelledby="how-h">
-    <h2 class="sec-h" id="how-h" style="text-align:center">Watch it read.</h2>
-    <p class="sec-sub" style="text-align:center;margin-left:auto;margin-right:auto">The Crawler reads a filing cover to cover and tags every number with its page.</p>
-    <div class="phone">
-      <img class="clip" id="crawl" src="assets/crawler-poster.jpg?v=7e10184f" data-mp4="assets/crawler-read.mp4?v=863831ea" data-webp="assets/crawler-read.webp?v=b8d81288" alt="The Crawler reading a document from the first page to the last, tagging each number with its page, then its one-screen report">
+    <p class="eyebrow">How it works</p>
+    <h2 id="how-h">Two things, each fact with its page.</h2>
+    <p class="sub">Public companies have to file reports with the SEC. They're free to read, but long. The Crawler reads them and shows you the parts that matter.</p>
+
+    <div class="feat">
+      <div>
+        <p class="num"><i>1</i>What changed</p>
+        <h3>What's new since the last report</h3>
+        <p>The Crawler puts a company's newest annual report (its 10-K) next to last year's and lists what's different: a new risk, a bigger customer, a number that moved. You see the page in both.</p>
+        <div class="example">
+          <span class="k">Real example</span>
+          Nvidia's biggest direct customer was 12% of revenue in fiscal 2025 and 22% in fiscal 2026. The filings don't name the customer.
+          <span class="pgs"><span class="pg">10-K fiscal 2025, p. 41</span><span class="pg">10-K fiscal 2026, p. 41</span></span>
+        </div>
+      </div>
+      <figure class="shot">
+        <div class="card"><img src="assets/shot-what-changed.webp?v=a7063162" width="720" height="994" loading="lazy" decoding="async"
+          alt="What changed for Nvidia: its 10-K for fiscal 2026 next to its 10-K for fiscal 2025. Changed, customer concentration: biggest customer went from 12% of revenue to 22%. Before, fiscal 2025 10-K page 41: Direct Customer A 12%, B 11%, C 11%. Now, fiscal 2026 10-K page 41: one direct customer 22% of total revenue and another 14%."></div>
+        <figcaption>Real screen. Nvidia's 10-K for fiscal 2026 (filed Feb 25, 2026) next to its 10-K for fiscal 2025 (filed Feb 26, 2025). 12%, 11%, 22% and 14%: p. 41 of each.</figcaption>
+      </figure>
     </div>
-    <p class="phone-hint">Example read: Anthropic's S-1</p>
+
+    <div class="feat flip">
+      <div>
+        <p class="num"><i>2</i>One insider timeline</p>
+        <h3>Every insider trade and filing on one timeline</h3>
+        <p>When an insider (an officer like the CEO, a director or a big owner) buys or sells the company's stock, they have to report it on a Form 4. The Crawler pins every Form 4 on one chart with the company's own filings, so you can see what happened when.</p>
+        <ul class="legend" aria-label="What the colors mean">
+          <li><span class="dot s"></span>An insider sold</li>
+          <li><span class="dot b"></span>An insider bought</li>
+          <li><span class="dot f"></span>The company's other filings, on the strip under the chart</li>
+        </ul>
+      </div>
+      <figure class="shot">
+        <div class="card"><img src="assets/shot-timeline.webp?v=3fba056b" width="720" height="968" loading="lazy" decoding="async"
+          alt="Nvidia's timeline: the price per share of each insider sale from Form 4 as red dots, and the company's other filings on a strip under the chart. The latest: Timothy S. Teter, 12 sales at $146.03 to $157.49 on Nov 19, 2026, Form 4 0001696841-26-000016, Table I, page 1."></div>
+        <figcaption>Real screen. Nvidia's Form 4s and filings from SEC EDGAR. Each red dot is one sale at the price the insider reported on Form 4, Table I; tap one in the app for its filing and page.</figcaption>
+      </figure>
+    </div>
+
+    <div class="feat">
+      <div>
+        <p class="num"><i>3</i>Receipts</p>
+        <h3>Tap any fact to see its page</h3>
+        <p>Every number links to the filing and the page it came from, so you can check it on SEC.gov yourself. If the Crawler hasn't read something yet, it says "Not read yet" instead of guessing.</p>
+      </div>
+      <figure class="shot">
+        <div class="card"><img src="assets/shot-receipt.webp?v=245ce4d0" width="720" height="652" loading="lazy" decoding="async"
+          alt="A pin's filing card: insider sale, Form 4, Nov 19, 2026. Timothy S. Teter sold $4.5M. Role: EVP, General Counsel and Secretary. Shares: 30,000 in 12 open-market sales. Prices: $146.03 to $157.49. 10b5-1 plan: yes. Table I, page 1, Form 4 0001696841-26-000016, filed Nov 23, 2026."></div>
+        <figcaption>Form 4 filed Nov 23, 2026 (0001696841-26-000016), Table I, p. 1: 30,000 shares in 12 sales at $146.03 to $157.49, $4.5M in all.</figcaption>
+      </figure>
+    </div>
+
+    <p class="cov" id="coverage"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg>
+      <span><b>Today, Nvidia (NVDA) has What changed and the full timeline.</b> New stocks are added every week. A stock the Crawler hasn't read yet says "Not read yet".</span></p>
   </section>
 
-  <section class="card" id="join">
+  <section class="sec" id="extras" aria-labelledby="extras-h">
+    <h2 id="extras-h">Also in the app</h2>
+    <ul class="extras">
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><circle cx="11" cy="14" r="3"/><path d="m13.5 16.5 2.5 2.5"/></svg>
+        <div><b>Run the Crawler yourself</b><span>Pick a company's 10-K or 10-Q and watch the Crawler read it, every number tagged with its page.</span></div></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+        <div><b>Export for your AI</b><span>Download a stock's facts, each with its page, as a file you can give to an AI chat.</span></div></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+        <div><b>SEC deadlines</b><span>The date each company's next 10-Q or 10-K is due.</span></div></li>
+      <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>
+        <div><b>Alerts <span class="soon">coming soon</span></b><span>A heads-up when your stocks file. Not built yet.</span></div></li>
+    </ul>
+  </section>
+
+  <section class="sec" id="install" aria-labelledby="phone-h">
+    <h2 id="phone-h">Get it on your phone</h2>
+    <p class="sub">No app store. It's a web app you add to your home screen in a few taps.</p>
+    <ol class="steps">
+      <li class="step">
+        <svg class="ph" viewBox="0 0 140 260" aria-hidden="true">
+          <rect x="3" y="3" width="134" height="254" rx="24" fill="#fff" stroke="#1f2328" stroke-width="5"/>
+          <rect x="52" y="12" width="36" height="9" rx="4.5" fill="#1f2328"/>
+          <rect x="18" y="44" width="80" height="12" rx="4" fill="#1f2328"/><rect x="18" y="62" width="62" height="12" rx="4" fill="#1f2328"/>
+          <rect x="18" y="86" width="104" height="6" rx="3" fill="#cfd2d6"/><rect x="18" y="98" width="92" height="6" rx="3" fill="#cfd2d6"/>
+          <rect x="18" y="122" width="104" height="30" rx="8" fill="#1f2328"/><text x="70" y="141" text-anchor="middle" font-family="IBM Plex Sans,sans-serif" font-size="12" font-weight="600" fill="#fff">Open the app</text>
+          <rect x="18" y="166" width="104" height="70" rx="10" fill="#f6f7f8" stroke="#e7e8ea"/>
+          <circle cx="70" cy="137" r="25" fill="none" stroke="#b0149a" stroke-width="3" stroke-dasharray="5 4"/>
+        </svg>
+        <div>
+          <h3><i>1</i>Open the app</h3>
+          <p data-soon>The app opens soon. Join the free waitlist and we'll email you the link the day it opens.</p>
+          <p data-live hidden>Tap <b>Open the app</b> on this page.</p>
+          <p class="tip">Came here from TikTok or Instagram? First tap the ••• menu and open this page in your browser.</p>
+          <a class="btn sm ghost" id="step-go" data-app href="#waitlist"><span data-app-label>Join the free waitlist</span></a>
+        </div>
+      </li>
+      <li class="step">
+        <svg class="ph" viewBox="0 0 140 260" aria-hidden="true">
+          <rect x="3" y="3" width="134" height="254" rx="24" fill="#fff" stroke="#1f2328" stroke-width="5"/>
+          <rect x="52" y="12" width="36" height="9" rx="4.5" fill="#1f2328"/>
+          <rect x="18" y="40" width="104" height="8" rx="4" fill="#e7e8ea"/><rect x="18" y="56" width="84" height="8" rx="4" fill="#e7e8ea"/><rect x="18" y="72" width="96" height="8" rx="4" fill="#e7e8ea"/>
+          <rect x="8" y="120" width="124" height="128" rx="16" fill="#f6f7f8" stroke="#cfd2d6"/>
+          <rect x="13" y="132" width="114" height="26" rx="7" fill="#fff"/><path d="M21 151v-8h3M30 143h3v8h-12" fill="none" stroke="#5f646b" stroke-width="1.8"/><path d="M27 147v-11m-3 3 3-3 3 3" fill="none" stroke="#5f646b" stroke-width="1.8" stroke-linecap="round"/>
+          <text x="39" y="149" font-family="IBM Plex Sans,sans-serif" font-size="10" fill="#5f646b">Share</text>
+          <rect x="13" y="164" width="114" height="30" rx="7" fill="#fff" stroke="#b0149a" stroke-width="2.5"/>
+          <rect x="19" y="172" width="13" height="13" rx="3.5" fill="none" stroke="#1f2328" stroke-width="1.7"/><path d="M25.5 175v7M22 178.5h7" stroke="#1f2328" stroke-width="1.7" stroke-linecap="round"/>
+          <text x="37" y="182.5" font-family="IBM Plex Sans,sans-serif" font-size="8.4" font-weight="600" fill="#1f2328">Add to Home Screen</text>
+          <rect x="13" y="200" width="114" height="26" rx="7" fill="#fff"/><text x="21" y="217" font-family="IBM Plex Sans,sans-serif" font-size="10" fill="#5f646b">⋮  Install app</text>
+        </svg>
+        <div>
+          <h3><i>2</i>Add it to your home screen</h3>
+          <p><b>iPhone:</b> in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>.</p>
+          <p><b>Android:</b> in Chrome, tap the <b>⋮</b> menu, then <b>Install app</b>.</p>
+        </div>
+      </li>
+      <li class="step">
+        <svg class="ph" viewBox="0 0 140 260" aria-hidden="true">
+          <rect x="3" y="3" width="134" height="254" rx="24" fill="#fff" stroke="#1f2328" stroke-width="5"/>
+          <rect x="52" y="12" width="36" height="9" rx="4.5" fill="#1f2328"/>
+          <g fill="#e7e8ea"><rect x="18" y="40" width="22" height="22" rx="6"/><rect x="47" y="40" width="22" height="22" rx="6"/><rect x="76" y="40" width="22" height="22" rx="6"/><rect x="105" y="40" width="22" height="22" rx="6"/>
+            <rect x="18" y="76" width="22" height="22" rx="6"/><rect x="47" y="76" width="22" height="22" rx="6"/><rect x="76" y="76" width="22" height="22" rx="6"/>
+            <rect x="18" y="112" width="22" height="22" rx="6"/><rect x="47" y="112" width="22" height="22" rx="6"/></g>
+          <image href="assets/app-icon.png?v=b4a02bd8" x="103" y="74" width="26" height="26"/>
+          <rect x="100" y="71" width="32" height="32" rx="9" fill="none" stroke="#b0149a" stroke-width="2.5"/>
+          <text x="116" y="114" text-anchor="middle" font-family="IBM Plex Sans,sans-serif" font-size="8.5" font-weight="600" fill="#1f2328">Crawler</text>
+          <rect x="16" y="222" width="108" height="24" rx="12" fill="#f6f7f8"/>
+        </svg>
+        <div>
+          <h3><i>3</i>Open it like any app</h3>
+          <p>Tap the <b>Crawler</b> icon on your home screen. It opens full screen, with no browser bar.</p>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <section class="sec" id="plans" aria-labelledby="plans-h">
+    <h2 id="plans-h">Plans</h2>
+    <p class="sub">Start free. Upgrade when you want every item and the whole timeline.</p>
+    <div class="plans" id="plan-cards"><noscript><p>Free, $5 a month and $15 a month. Turn on JavaScript to see what each plan includes.</p></noscript></div>
+    <p class="plans-note">Payments are handled by Stripe; we never see your card. Cancel anytime online, in one click. Today Nvidia (NVDA) has What changed and the full timeline, and new stocks are added every week. 18+ only. Not investment advice.</p>
+    <p class="plans-note" data-manage-wrap>Already subscribed? <a data-manage href="https://billing.stripe.com/p/login/4gMbJ17AYaBK8Ft8EVfMA00">Manage or cancel your subscription</a></p>
+  </section>
+
+  <section class="sec" id="waitlist" aria-labelledby="wl-h">
+    <div class="card">
       <div id="formwrap">
-        <div class="count"><i></i>Founding spots open</div>
-        <h2>Last step</h2>
-        <p class="sub">Your email, and the stocks you want watched.</p>
-
+        <h2 id="wl-h" data-wl-title>The app opens soon.</h2>
+        <p class="sub" data-wl-sub>Leave your email and we'll send you the link the day it opens. Up to 4 emails a month, unsubscribe anytime.</p>
         <form id="wl" novalidate>
-          <fieldset>
-            <legend>Your plan</legend>
-            <div class="opts">
-              <label class="opt"><input type="radio" name="tier" value="sub" checked><div><b>Founding member <em class="tag paid">$5/mo</em></b><span>Weekly email of what changed in your stocks' filings, with pages. Plus the app when it opens.</span></div></label>
-              <label class="opt"><input type="radio" name="tier" value="waitlist"><div><b>Join the waitlist <em class="tag free">Free</em></b><span>Follow the Money free when the app opens, plus new videos.</span></div></label>
-            </div>
-          </fieldset>
-
           <div class="field">
             <label for="email">Email</label>
             <input id="email" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required>
             <div class="hint" id="email-hint" aria-live="polite"></div>
           </div>
-          <div class="field">
-            <label for="stocks">Your stocks <small>(tickers, up to 10)</small></label>
-            <input id="stocks" name="stocks" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="NVDA, AAPL, MSFT">
-            <div class="hint" id="stocks-hint" aria-live="polite"></div>
-          </div>
-          <div class="field">
-            <label for="phone">Phone number <small>(optional, for a text when the app opens)</small></label>
-            <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(555) 123-4567">
-            <div class="hint" id="phone-hint" aria-live="polite"></div>
-          </div>
-
+          <details class="more" id="more">
+            <summary>Add your phone or stocks (optional)</summary>
+            <div class="inner">
+              <div class="field">
+                <label for="stocks">Stocks you want read next <small>(tickers, up to 10)</small></label>
+                <input id="stocks" name="stocks" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="NVDA, AAPL, MSFT">
+                <div class="hint" id="stocks-hint" aria-live="polite"></div>
+              </div>
+              <div class="field">
+                <label for="phone">Phone <small>(for a text when the app opens)</small></label>
+                <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(555) 123-4567">
+                <div class="hint" id="phone-hint" aria-live="polite"></div>
+              </div>
+              <label class="check" id="sms-row" hidden><input type="checkbox" id="sms" name="sms">
+                <span id="sms-text">Text me at this number about the Crawler, including by automated means. Up to 4 msgs/month. Consent is not a condition of purchase. Msg &amp; data rates may apply. Reply STOP to opt out, HELP for help.</span></label>
+            </div>
+          </details>
           <div class="hp" aria-hidden="true"><label for="company">Company</label><input id="company" name="company" tabindex="-1" autocomplete="off"></div>
-
-          <label class="consent age"><input type="checkbox" id="age" name="age" required>
-            <span id="age-text"><b>I'm 18 or older</b> and agree to the <a href="terms.html">Terms</a>.</span>
-          </label>
-          <label class="consent"><input type="checkbox" id="consent" name="consent" required>
-            <span>I agree to get emails from BMG Capital about the Crawler at the address above, and texts at the number above if I gave one, including by automated means. Up to 4 msgs/month. Consent is not a condition of purchase. Msg &amp; data rates may apply. Reply STOP to opt out, HELP for help. See the <a href="privacy.html">privacy notice</a>.</span>
-          </label>
-
-          <p class="terms" id="terms-sub"><b>$5/month, renews monthly until you cancel. Cancel anytime online in one click.</b> Your founding price stays $5 for as long as you stay subscribed. If you cancel, you keep access through the month you paid for; no partial refunds. Payment is handled by Stripe; we never see your card. <a href="terms.html">Terms</a></p>
-
-          <button type="submit" id="go">Continue to payment · $5/mo</button>
+          <label class="check"><input type="checkbox" id="agree" name="agree" required>
+            <span id="agree-text">I'm 18 or older, I agree to the <a href="terms.html">Terms</a>, and BMG Capital can email me about the Crawler (up to 4 emails a month, unsubscribe anytime). See the <a href="privacy.html">privacy notice</a>.</span></label>
+          <button type="submit" class="btn wide" id="go">Join the waitlist</button>
           <p class="formerr" id="formerr" role="alert"></p>
         </form>
       </div>
-
       <div class="done" id="done" aria-live="polite">
-        <div class="big">✓</div>
+        <div class="big" aria-hidden="true">✓</div>
         <h3 id="done-h">You're on the list.</h3>
         <p id="done-p">We'll email you the day the app opens.</p>
       </div>
-    </section>
+    </div>
+  </section>
 
-  <footer>
-    <span class="grow">© <span id="yr"></span> BMG Capital · Not investment advice. Facts from SEC filings, with the page.</span>
-    <a id="manage" href="https://billing.stripe.com/p/login/4gMbJ17AYaBK8Ft8EVfMA00" hidden>Manage or cancel your subscription</a>
-    <a href="terms.html">Terms</a>
-    <a href="privacy.html">Privacy</a>
-    <span class="policy">Subscriptions: cancel anytime online with "Manage or cancel your subscription", and you keep access through the month you paid for. No partial refunds for unused days. Billing problem or a charge you don't recognize? <a href="terms.html#contact">Contact us</a> and we'll sort it out. Full policy in the <a href="terms.html#billing">Terms</a>. 18+ only.</span>
-  </footer>
+  <section class="sec center" id="watch" aria-labelledby="watch-h">
+    <h2 id="watch-h">Watch it read a whole filing</h2>
+    <p class="sub">The Crawler reads every page and tags each number with the page it's on.</p>
+    <div class="clipbox">
+      <img class="clip" id="crawl" src="assets/crawler-poster.jpg?v=7e10184f" width="1080" height="1920" loading="lazy" decoding="async" data-mp4="assets/crawler-read.mp4?v=863831ea" data-webp="assets/crawler-read.webp?v=b8d81288" alt="The Crawler reading a document from the first page to the last, tagging each number with its page, then its one-screen report">
+    </div>
+    <p class="cliphint">Example read: Anthropic's S-1</p>
+  </section>
+
+  <section class="sec" id="faq" aria-labelledby="faq-h">
+    <h2 id="faq-h" class="center">Questions</h2>
+    <div class="faq">
+      <details>
+        <summary>What is an SEC filing?</summary>
+        <div class="a"><p>Public companies in the US have to file reports with the SEC (the Securities and Exchange Commission), the government agency that oversees the stock market. The big ones are the <b>10-K</b> (the annual report), the <b>10-Q</b> (the quarterly report) and the <b>8-K</b> (news the company has to report quickly, like a new CEO or its latest results).</p>
+          <p>They're free to read on SEC.gov, but they're long. The Crawler reads them for you and shows the page for every fact.</p></div>
+      </details>
+      <details>
+        <summary>What is a Form 4?</summary>
+        <div class="a"><p>It's the form an insider files when they buy or sell their company's stock. Insiders are the company's officers (like the CEO), its directors, and anyone who owns more than 10% of the stock. They have to file it within two business days of the trade (Securities Exchange Act of 1934, Section 16(a)).</p>
+          <p>The Crawler pins every Form 4 on the timeline, with the shares and the prices the insider reported on it.</p></div>
+      </details>
+      <details>
+        <summary>Is this investment advice?</summary>
+        <div class="a"><p>No. The Crawler shows what companies wrote in their SEC filings, with the page. It never tells you to buy, sell or hold anything, and it gives no ratings or price targets. Do your own research, and talk to a licensed professional before you invest.</p></div>
+      </details>
+      <details>
+        <summary>Can I cancel anytime?</summary>
+        <div class="a"><p>Yes. Cancel online in one click with <b>Manage or cancel your subscription</b> at the bottom of this page; the same link is in your welcome email. You keep your plan until the end of the month you paid for. There are no partial refunds for unused days.</p></div>
+      </details>
+      <details>
+        <summary>What happens after I pay?</summary>
+        <div class="a"><p>Stripe, which handles the payment, emails your receipt right away. You also get a welcome email with your plan, its price and how to cancel. Then open the app and sign in with the email you paid with, and your plan is on.</p></div>
+      </details>
+      <details>
+        <summary>Which stocks can I see today?</summary>
+        <div class="a"><p>Nvidia (NVDA) has What changed and the full insider timeline today. New stocks are added every week. A stock the Crawler hasn't read yet says "Not read yet" instead of guessing, and you can run the Crawler yourself on a company's latest 10-K or 10-Q.</p></div>
+      </details>
+      <details>
+        <summary>Where do the facts come from?</summary>
+        <div class="a"><p>Only from SEC filings on EDGAR, the SEC's free public database. Every fact shows its filing and page and links to it on SEC.gov, so you can check it yourself.</p></div>
+      </details>
+    </div>
+  </section>
 </div>
+</main>
 
-<a class="cta" id="cta" href="#join">Join · $5/mo <span aria-hidden="true">↓</span></a>
+<footer>
+  <div class="wrap">
+    <p class="na">Not investment advice. Facts from SEC filings, with the page.</p>
+    <p>Crawler is Brock's own app. Brock built it, runs it as BMG Capital and makes the @buildwithbrock videos about it.</p>
+    <ul class="links">
+      <li><a href="terms.html">Terms</a></li>
+      <li><a href="privacy.html">Privacy</a></li>
+      <li data-manage-wrap><a data-manage id="manage" href="https://billing.stripe.com/p/login/4gMbJ17AYaBK8Ft8EVfMA00">Manage or cancel your subscription</a></li>
+      <li><a href="terms.html#contact">Contact</a></li>
+    </ul>
+    <p>Subscriptions renew monthly until you cancel. Cancel anytime online with "Manage or cancel your subscription" and you keep your plan through the month you paid for. No partial refunds for unused days. Billing problem? <a href="terms.html#contact">Contact us</a>. Full policy in the <a href="terms.html#billing">Terms</a>.</p>
+    <p>18+ only. Payments by Stripe. © <span data-year>2026</span> BMG Capital.</p>
+  </div>
+</footer>
 
-<script src="app.js?v=c22404a4"></script>
+<a class="btn cta off" id="cta" href="#plans">See plans</a>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="site.js?v=d3b0f47c"></script>
+<script src="app.js?v=17740b33"></script>
 </body>
 </html>

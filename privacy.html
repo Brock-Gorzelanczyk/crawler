@@ -2,53 +2,61 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Privacy · BMG Capital</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<meta name="color-scheme" content="light">
+<title>Privacy · Crawler · BMG Capital</title>
+<link rel="icon" href="assets/app-icon.png?v=b4a02bd8">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&amp;display=swap" rel="stylesheet">
 <style>
-  :root{--bg:#05070c;--text:#eef2f7;--muted:#9aa4b2;--cyan:#6ff4ff}
-  html,body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.6 Inter,system-ui,sans-serif}
-  main{max-width:680px;margin:0 auto;padding:28px 16px 48px}
-  h1{font-size:30px;font-weight:800;letter-spacing:-.02em;margin:0 0 6px}
-  h2{font-size:18px;margin:26px 0 6px}
-  p,li{color:#c9d1dc} b{color:var(--text)} .muted{color:var(--muted);font-size:14px}
-  a{color:var(--cyan)}
+  :root{--ink:#1f2328;--text:#3d4249;--dim:#5f646b;--link:#1f4fd1}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:#fff;color:var(--ink);font:400 17px/1.6 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-wrap:break-word;-webkit-text-size-adjust:100%}
+  main{max-width:700px;margin:0 auto;padding:20px 16px 56px}
+  .back{display:inline-flex;align-items:center;min-height:44px;font-weight:600;color:var(--ink);text-decoration:none}
+  .back:hover{text-decoration:underline}
+  h1{font-size:clamp(34px,8vw,44px);font-weight:700;letter-spacing:-.025em;margin:8px 0 6px;line-height:1.1}
+  h2{font-size:21px;line-height:1.3;margin:32px 0 8px}
+  p,li{color:var(--text)} b{color:var(--ink)} .muted{color:var(--dim);font-size:15px}
+  li{margin-bottom:8px}
+  a{color:var(--link)}
 </style>
 </head>
 <body>
 <main>
-  <p><a href="./">&larr; Back</a></p>
+  <a class="back" href="./">&larr; Back</a>
   <h1>Privacy notice</h1>
-  <p class="muted">BMG Capital · the Crawler · last updated <span id="upd">November 29, 2026</span></p>
+  <p class="muted">BMG Capital · the Crawler · last updated November 29, 2026</p>
 
   <h2>What we collect</h2>
   <ul>
-    <li><b>Your email.</b> Needed for the waitlist and the weekly email.</li>
-    <li><b>Your phone number, only if you give one.</b> It's optional.</li>
-    <li><b>Your watchlist:</b> the stock tickers you list, so the weekly email covers your stocks.</li>
-    <li><b>Your plan</b> (free waitlist or founding member), when you signed up, your time zone, the boxes you ticked (18+ and terms, and messages), and the page that sent you (for example, TikTok).</li>
-    <li><b>If you subscribe:</b> your Stripe customer ID, your name and email as entered at checkout, and whether payments went through. <b>Your card details stay with Stripe.</b> We never see or store your card number.</li>
+    <li><b>Your email.</b> Needed for the waitlist, and for your subscription if you pay for a plan.</li>
+    <li><b>Your phone number, only if you give one.</b> It's optional, and we only text it if you tick the box for texts.</li>
+    <li><b>Your watchlist:</b> the stock tickers you list on the sign-up form, so we know which companies you want read next.</li>
+    <li><b>Your sign-up details:</b> when you signed up, your time zone, the boxes you ticked (18+, the Terms and emails, and texts if you gave a phone), and the page that sent you (for example, TikTok).</li>
+    <li><b>If you subscribe:</b> your Stripe customer ID, your name and email as entered at checkout, your plan ($5 or $15) and its status (active, past due or canceled), its start date and its renewal or end date, and whether payments went through. <b>Your card details stay with Stripe.</b> We never see or store your card number.</li>
+    <li><b>In the app:</b> your list of stocks and your settings are saved in your browser on your device.</li>
   </ul>
-  <p>When you visit: anonymous counts only. The page adds one to a daily tally for the source tag in the link you came from (for example, tiktok) when it loads, when the video has been on screen for a few seconds, when you reach the sign-up form, and when you sign up or start checkout. Nothing that identifies you is sent with these counts: no phone, email, cookie, IP address or device ID. The page sets no cookies and runs no ad trackers.</p>
+  <p>When you visit this page: anonymous counts only. The page adds one to a daily tally for the source tag in the link you came from (for example, tiktok) when it loads, when the video has been on screen for a few seconds, when you reach the plans or the sign-up form, when you join the waitlist, and when you tap a paid plan's button. Nothing that identifies you is sent with these counts: no phone, email, cookie, IP address or device ID. The page sets no cookies and runs no ad trackers.</p>
 
   <h2>Why we use it</h2>
   <ul>
-    <li>To send what you signed up for: the weekly filings email for founding members, and launch news for the waitlist.</li>
+    <li>To run the app and your plan.</li>
+    <li>To send what you asked for: the app link and launch news if you're on the waitlist.</li>
     <li>To run your subscription: billing, receipts, your confirmation and yearly reminder, and notice of any price change.</li>
-    <li>Emails and texts about the Crawler: up to 4 a month, beyond the weekly email you subscribed to.</li>
+    <li>Emails and texts about the Crawler: up to 4 a month.</li>
     <li>To answer you when you contact us.</li>
   </ul>
 
   <h2>Never sold</h2>
-  <p>We never sell or rent your information, and we don't share it for anyone else's marketing. Mobile numbers and text-message consent are never shared with third parties. We only share data with the services that run this list: Google (stores the sign-up sheet and sends email), Stripe (takes payments), the host that serves this page, and the text or email service used to send messages.</p>
+  <p>We never sell or rent your information, and we don't share it for anyone else's marketing. Mobile numbers and text-message consent are never shared with third parties. We only share data with the services that run the Crawler: Google (stores the sign-up sheet and sends email), Stripe (takes payments), the host that serves this page and the app, and the text or email service used to send messages.</p>
 
   <h2>Unsubscribing</h2>
   <p>Every email has an unsubscribe link, and we act on it within 10 business days. Reply STOP to any text to stop texts. Unsubscribing from emails doesn't cancel a paid subscription; cancel that online at <a href="https://billing.stripe.com/p/login/4gMbJ17AYaBK8Ft8EVfMA00">Manage or cancel your subscription</a> (see the <a href="terms.html#billing">Terms</a>).</p>
 
   <h2>Deleting your data</h2>
-  <p>Email us at the contact address below from the address you signed up with and ask us to delete your data. We'll delete your row from our sign-up sheet and confirm within 30 days. If you have a subscription, we'll cancel it first. Stripe keeps payment records it is required to keep by law; we'll ask Stripe to delete the rest.</p>
+  <p>Email us at the contact address below from the address you signed up with and ask us to delete your data. We'll delete your row from our sign-up sheet and confirm within 30 days. If you have a subscription, we'll cancel it first. Stripe keeps payment records it is required to keep by law; we'll ask Stripe to delete the rest. What the app saves in your browser you can delete yourself by clearing this site's data in your browser's settings.</p>
 
   <h2>Age</h2>
   <p>The service is for people 18 and older. We don't knowingly collect information from anyone under 18; if we learn we have, we delete it.</p>
@@ -56,10 +64,11 @@
   <h2>Do Not Track and changes</h2>
   <p>We don't track you across sites, so we treat every visitor the same whether or not their browser sends a Do Not Track signal. If we change this notice in a way that matters, we'll update the date above and email subscribers.</p>
 
-  <h2>Contact</h2>
-  <p id="contact"><a href="mailto:32bgorzelanczyk@gmail.com">32bgorzelanczyk@gmail.com</a></p>
+  <h2 id="contact">Contact</h2>
+  <p><a data-contact-email href="mailto:32bgorzelanczyk@gmail.com">32bgorzelanczyk@gmail.com</a></p>
 
   <p class="muted">Not investment advice. Facts from SEC filings, with the page. See the <a href="terms.html">Terms</a>.</p>
 </main>
+<script src="site.js?v=d3b0f47c"></script>
 </body>
 </html>

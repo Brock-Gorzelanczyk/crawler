@@ -1,35 +1,49 @@
 /**
- * Web crawler sign-ups -> this Google Sheet, in two tabs:
- *   Waitlist : everyone who signs up on the page (free list). Someone who picked the founding member plan shows
- *              "founding $5/mo (checkout started)" in the tier column until Stripe confirms they paid, then
- *              "paid founding $5/mo". Before the $5 Stripe link is on the page it shows "founding $5/mo (link not live yet)".
- *              The stocks column holds the tickers they want in their weekly email. The phone is optional.
- *   Visits   : how many people the page reached, one row per day and source (?src=): visits, saw the tour clip,
- *              saw the crawler clip, reached the form, joined free, started checkout. Counts only: no phone, email,
- *              IP, cookie or device id is ever sent or kept.
- *   Paid     : only payments Stripe confirms, pulled from Stripe every 10 minutes (syncPaid). The page never
- *              writes here, so nobody can add themselves to Paid without paying. A founding subscription shows up
- *              once, at its first checkout (product "Founding $5/mo", with its Stripe customer id). Monthly renewals
- *              and cancellations are not Checkout Sessions, so they are not listed: see them in Stripe > Subscriptions.
+ * Web crawler sign-ups -> this Google Sheet, in three tabs:
+ *   Waitlist : everyone who signs up on the page (one row per email). The page sends tier "waitlist", saved as "free".
+ *              Older tiers ("founding $5/mo (checkout started)", "started $50 checkout", ...) still save as before.
+ *              Once Stripe confirms a payment from the same email, the tier becomes "paid" (one-time) or
+ *              "paid $5/mo" / "paid $15/mo" (subscriptions). The stocks column holds the tickers they want read next.
+ *              The phone is optional; a repeat sign-up never changes the phone already on a row.
+ *   Visits   : how many people the page reached, one row per day and source (?src=): visits, saw the tour clip (no
+ *              longer on the page), saw the crawler clip, reached the plans or the form, joined the waitlist, tapped a
+ *              paid plan (Stripe checkout opened). Counts only: no phone, email, IP, cookie or device id is ever sent or kept.
+ *   Paid     : only what Stripe confirms, pulled every 10 minutes (syncPaid). The page never writes here, so nobody can
+ *              add themselves to Paid without paying.
+ *              - One-time payments (the old $50 Crawler Kit and $249 Investor Edition): one row per paid Checkout Session.
+ *              - Subscriptions ($5/mo, $15/mo): one row per subscription, keyed by its sub_ id in stripe_session (G),
+ *                with the plan in product (J), the price per month in amount (E), the start date in paid_at (A), and
+ *                status (M: active, past_due, canceled, ...), renews_or_ends (N: the next renewal, or the end date once
+ *                it is cancelled) and cancels_at_period_end (O: yes / no / ended). Each sync updates these in place.
+ *              syncPaidDryRun() logs what syncPaid would write, without writing, emailing or changing anything.
  *
  * Setup: paste into Extensions > Apps Script of the sheet. Project Settings > Script properties: add
- * STRIPE_KEY = a Stripe *restricted* key with read-only access to Checkout Sessions. Run setup() once.
- * Then Deploy > New deployment > Web app, Execute as: Me, Who has access: Anyone; the /exec URL is the page's ENDPOINT.
+ * STRIPE_KEY = a Stripe *restricted* key, read-only, with these permissions and nothing else:
+ *   Checkout Sessions: Read  (one-time payments, and the name and email from each subscription's checkout)
+ *   Subscriptions: Read      (plan, status, renewal and end dates; without it, subscriptions fall back to one row per
+ *                             checkout with no status, and syncPaid ends with an error that names this permission)
+ *   Customers: Read          (optional: name and email for a subscription that did not start at a Payment Link checkout)
+ * Run setup() once. Then Deploy > New deployment > Web app, Execute as: Me, Who has access: Anyone; the /exec URL is
+ * the page's ENDPOINT. After changing this file: Deploy > Manage deployments > edit > Version: New version > Deploy.
  */
 var WAIT = 'Waitlist', PAID = 'Paid';
 var WAIT_HEAD = ['first_seen', 'last_seen', 'phone', 'email', 'tier', 'source', 'sms_email_consent', 'consent_text', 'timezone', 'times_submitted', 'stocks'];
 var VISITS = 'Visits', VIS_HEAD = ['day', 'source', 'visits', 'saw_tour', 'saw_crawler', 'reached_form', 'joined_free', 'started_checkout'];
 var EVENTS = {visit: 2, tour: 3, crawl: 4, form: 5, join: 6, checkout: 7};   // event -> column (0-based) in Visits
-var PAID_HEAD = ['paid_at', 'name', 'email', 'phone', 'amount', 'currency', 'stripe_session', 'payment_link', 'delivered', 'product', 'github', 'customer'];
-// the Sheet's words for each tier the page sends. Anything else is 'free'.
+var PAID_HEAD = ['paid_at', 'name', 'email', 'phone', 'amount', 'currency', 'stripe_session', 'payment_link', 'delivered', 'product', 'github', 'customer',
+  'status', 'renews_or_ends', 'cancels_at_period_end'];
+var P = {paid_at: 0, name: 1, email: 2, phone: 3, amount: 4, currency: 5, key: 6, link: 7, delivered: 8, product: 9, github: 10, customer: 11,
+  status: 12, renews: 13, cancels: 14};                                          // Paid column -> index (0-based)
+// the Sheet's words for each tier the page sends. Anything else ("waitlist" from the page) is 'free'.
 var TIERS = {
   founding_checkout_started: 'started $50 checkout',
   investor_checkout_started: 'started $249 checkout',
   founding_sub_checkout_started: 'founding $5/mo (checkout started)',
   founding_sub_interest: 'founding $5/mo (link not live yet)'
 };
-var SUB_PRODUCT = 'Founding $5/mo';
-// an older tab gets the new header names (stocks on Waitlist K, customer on Paid L); the boxes start at L and M, so both columns are free
+var LEGACY_SUB = 'Founding $5/mo';   // what older syncs wrote in product (J) for a $5 subscription checkout
+var SKIP_STATUS = {incomplete: 1, incomplete_expired: 1};   // never paid: not listed until Stripe says otherwise
+// an older tab gets the new header names (stocks on Waitlist K, customer on Paid L); the boxes start at L and Q, so both columns are free
 function head_(sh, head) { if (sh.getRange(1, head.length).getValue() !== head[head.length - 1]) sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold'); }
 
 // Spam limits: the web app URL is public, so anyone can post to it. One save per phone or email per minute,
@@ -61,6 +75,8 @@ function putRows_(sh, at, vals) {
 function clean_(s, n) { return String(s == null ? '' : s).replace(/[\r\n\t]+/g, ' ').trim().slice(0, n || 200); }
 // a cell that starts with = + - @ is read by Sheets as a formula; keep it text
 function safe_(s) { s = String(s == null ? '' : s); return /^[=+\-@]/.test(s) ? "'" + s : s; }
+// a cell as it was typed: without the apostrophe safe_ may have added
+function plain_(s) { return String(s == null ? '' : s).replace(/^'/, ''); }
 
 function throttled_(phone, email) {
   var c = CacheService.getScriptCache();
@@ -111,18 +127,24 @@ function doPost(e) {
     head_(sh, WAIT_HEAD);
     var now = new Date();
     var rows = last > 1 ? sh.getRange(2, 1, last - 1, WAIT_HEAD.length).getValues() : [];
+    // one row per email. Matching on the phone too would let anyone who knows a number change that row's email.
     var at = -1;
-    for (var i = 0; i < rows.length; i++) { if ((phone && String(rows[i][2]).replace(/^'/, '') === phone) || String(rows[i][3]).toLowerCase() === email) { at = i; break; } }
+    for (var i = 0; i < rows.length; i++) { if (plain_(rows[i][3]).toLowerCase() === email) { at = i; break; } }
     var consent = safe_(clean_(p.consent_text, 600));
     if (at >= 0) {
-      var r = rows[at];
-      r[1] = now; if (phone) r[2] = safe_(phone); r[3] = email;
+      var r = rows[at], had = plain_(r[2]);
+      r[1] = now;                                                  // the email is the match, so it never changes
       if (!/^paid/.test(r[4]) && (tier !== 'free' || !/checkout|founding/.test(r[4]))) r[4] = tier;   // a newer checkout replaces an older one; paid, checkout and founding rows never go back to free
-      r[6] = 'yes'; r[7] = consent; r[9] = (+r[9] || 1) + 1;
+      // A repeat sign-up never changes the phone already on the row, so someone typing another person's email can't
+      // swap in their own number. A phone is added only to a row that has none. The consent text is replaced only
+      // when it covers what the row holds: no phone on the row, or the same phone again.
+      if (!had && phone) { r[2] = safe_(phone); r[7] = consent; }
+      else if (!had || had === phone) r[7] = consent;
+      r[6] = 'yes'; r[9] = (+r[9] || 1) + 1;
       if (stocks) r[10] = safe_(stocks);
       sh.getRange(at + 2, 1, 1, WAIT_HEAD.length).setValues([r]);
     } else {
-      putRows_(sh, last + 1, [[now, now, safe_(phone), email, tier, safe_(clean_(p.source, 80)), 'yes', consent,
+      putRows_(sh, last + 1, [[now, now, safe_(phone), safe_(email), tier, safe_(clean_(p.source, 80)), 'yes', consent,
         safe_(clean_(p.tz, 60)), 1, safe_(stocks)]]);
     }
     return out_({ok: true});
@@ -134,54 +156,209 @@ function doPost(e) {
 function doGet() { return out_({ok: true}); }
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 
-// ---- Paid tab: read completed, paid Checkout Sessions from Stripe ----
-function syncPaid() {
-  var key = PropertiesService.getScriptProperties().getProperty('STRIPE_KEY');
-  if (!key) throw new Error('Add STRIPE_KEY (a restricted, read-only key) in Project Settings > Script properties');
-  var sh = tab_(PAID, PAID_HEAD), last = lastRow_(sh);
-  head_(sh, PAID_HEAD);   // older tab: add the new columns
-  var seen = {};
-  if (last > 1) sh.getRange(2, 7, last - 1, 1).getValues().forEach(function (r) { seen[r[0]] = 1; });
-  var props = PropertiesService.getScriptProperties();
-  var since = +(props.getProperty('PAID_SINCE') || 0), newest = since, add = [], after = '';
-  for (var page = 0; page < 20; page++) {
-    var url = 'https://api.stripe.com/v1/checkout/sessions?limit=100&status=complete' +
-      (since ? '&created[gte]=' + since : '') + (after ? '&starting_after=' + after : '');
-    var res = UrlFetchApp.fetch(url, {headers: {Authorization: 'Bearer ' + key}, muteHttpExceptions: true});
-    if (res.getResponseCode() !== 200) throw new Error('Stripe ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 300));
-    var body = JSON.parse(res.getContentText());
-    body.data.forEach(function (s) {
-      if (s.payment_status !== 'paid' || seen[s.id]) return;
-      var d = s.customer_details || {};
-      add.push([new Date(s.created * 1000), safe_(clean_(d.name, 120)), clean_(d.email, 254).toLowerCase(), safe_(clean_(d.phone, 20)),
-        (s.amount_total || 0) / 100, String(s.currency || '').toUpperCase(), s.id, s.payment_link || '', '',
-        s.mode === 'subscription' ? SUB_PRODUCT : (s.amount_total || 0) >= 20000 ? 'Investor Edition' : 'Crawler Kit', safe_(githubField_(s)),
-        typeof s.customer === 'string' ? s.customer : (s.customer || {}).id || '']);
-      seen[s.id] = 1;
-      if (s.created > newest) newest = s.created;
-    });
-    if (!body.has_more || !body.data.length) break;
-    after = body.data[body.data.length - 1].id;
-  }
-  if (add.length) {
-    add.sort(function (a, b) { return a[0] - b[0]; });
-    putRows_(sh, last + 1, add);
-    markPaidOnWaitlist_(add);
-  }
-  if (newest > since) props.setProperty('PAID_SINCE', String(newest - 3600));   // an hour of overlap; duplicates are skipped by session id
-  deliverPending_();
+// ======================================================================================================
+// ---- Paid tab: one-time payments and subscriptions from Stripe (read-only calls) ----
+// ======================================================================================================
+function syncPaid() { return paidSync_(false); }
+// Logs what syncPaid would do right now (rows to add, cells to update, the box move, emails, PAID_SINCE) and
+// writes, emails and changes nothing. Emails and names in the log are masked. Run it from the editor; read View > Logs.
+function syncPaidDryRun() { var out = paidSync_(true); Logger.log(out); return out; }
+
+function stripeGet_(key, path) {
+  var res = UrlFetchApp.fetch('https://api.stripe.com/v1/' + path, {headers: {Authorization: 'Bearer ' + key}, muteHttpExceptions: true});
+  var code = res.getResponseCode(), body = {};
+  try { body = JSON.parse(res.getContentText()); } catch (e) {}
+  return {code: code, body: body, text: code === 200 ? '' : res.getContentText().slice(0, 300)};
+}
+// $5/mo, $15/mo, $50/yr ... from a Stripe price in cents and its interval
+function planLabel_(cents, interval) {
+  var d = (+cents || 0) / 100, money = d % 1 ? d.toFixed(2) : String(d);
+  return '$' + money + '/' + ({month: 'mo', year: 'yr', week: 'wk', day: 'day'}[interval] || interval || 'mo');
+}
+function isSubRow_(r) { return r[P.status] !== '' || r[P.product] === LEGACY_SUB || /\/(mo|yr|wk|day)$/.test(r[P.product]) || /^sub_/.test(r[P.key]); }
+function mask_(email) {
+  var m = String(email || '').match(/^(.)[^@]*@(.)[^.]*(\..+)$/);
+  return m ? m[1] + '***@' + m[2] + '***' + m[3] : (email ? '***' : '(none)');
+}
+function maskName_(n) { n = String(n || '').trim(); return n ? n[0] + '.' : '(none)'; }
+function ymd_(v) { return v instanceof Date ? Utilities.formatDate(v, 'America/New_York', 'yyyy-MM-dd') : String(v === '' || v == null ? '(blank)' : v); }
+// dates match to the second (a date read back from the Sheet can differ by a millisecond)
+function sameCell_(a, b) { return a instanceof Date || b instanceof Date ? (a instanceof Date && b instanceof Date && Math.round(a.getTime() / 1000) === Math.round(b.getTime() / 1000)) : String(a) === String(b); }
+
+// The Paid tab's columns M:O held the "Sales" box (Style.gs) until subscriptions needed them; the box now lives at Q.
+// Returns 'ready' when M:O hold the subscription columns (moving the old box first when it is there), 'move' or 'add'
+// in a dry run (what it would do), false when M:O hold something else.
+function paidLayout_(sh, dry, log) {
+  var m = sh.getRange('M1:O11').getDisplayValues();
+  if (m[0][0] === PAID_HEAD[12]) return 'ready';
+  var oldBox = m[0][0] === 'Sales' && m[6][0] === 'product';
+  var empty = m.every(function (r) { return r.every(function (c) { return c === ''; }); });
+  if (!oldBox && !empty) { log.push('NEEDS YOU: Paid M1:O11 holds something that is not the old Sales box, so the subscription columns (status, renews_or_ends, cancels_at_period_end) were not added. Move it, then run syncPaid.'); return false; }
+  if (dry) { log.push((oldBox ? 'Layout: would move the Sales box from M1:O11 to Q1 and ' : 'Layout: would ') + 'add the headers status, renews_or_ends, cancels_at_period_end at M1:O1'); return oldBox ? 'move' : 'add'; }
+  if (oldBox) { var box = sh.getRange('M1:O11'); box.breakApart(); box.clear(); }
+  sh.getRange(1, 13, 1, 3).setValues([PAID_HEAD.slice(12)]).setFontWeight('bold');
+  if (oldBox) log.push('Layout: Sales box moved from M1:O11. ' + (typeof paidBox_ === 'function' ? paidBox_(sh) : 'Run styleSheets to redraw it at Q1.'));
+  else log.push('Layout: added status, renews_or_ends, cancels_at_period_end at M1:O1');
+  return 'ready';
 }
 
-// a buyer who signed up on the page first: their Waitlist row says "paid"
-function markPaidOnWaitlist_(add) {
-  var sh = tab_(WAIT, WAIT_HEAD), last = lastRow_(sh);
-  if (last < 2) return;
+function paidSync_(dry) {
+  var props = PropertiesService.getScriptProperties(), key = props.getProperty('STRIPE_KEY'), log = [], problems = [];
+  if (!key) throw new Error('Add STRIPE_KEY (a restricted, read-only key) in Project Settings > Script properties');
+  if (dry) log.push('syncPaidDryRun: nothing below was written, emailed or changed. Emails and names are masked.');
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), sh = dry ? ss.getSheetByName(PAID) : tab_(PAID, PAID_HEAD);
+  if (!sh) log.push('Paid tab: missing, would be created with the header ' + PAID_HEAD.join(', '));
+  var layout = sh ? paidLayout_(sh, dry, log) : 'add', subCols = !!layout;
+  if (sh && !dry) head_(sh, PAID_HEAD.slice(0, 12));              // an older tab gets the customer column at L
+  var last = sh ? lastRow_(sh) : 0;
+  var width = layout === 'ready' ? PAID_HEAD.length : 12;        // M:O are read only once they hold the subscription columns
+  var rows = last > 1 ? sh.getRange(2, 1, last - 1, width).getValues() : [];
+  rows.forEach(function (r) { while (r.length < PAID_HEAD.length) r.push(''); });
+  var byKey = {};
+  rows.forEach(function (r, i) { if (r[P.key]) byKey[r[P.key]] = i; });
+
+  // 1. completed Checkout Sessions since PAID_SINCE: one-time payments become rows; subscription checkouts give each
+  //    subscription its buyer's name and email
+  var since = +(props.getProperty('PAID_SINCE') || 0), newest = since, add = [], upd = [], subSess = {}, nSess = 0, after = '';
+  for (var page = 0; page < 20; page++) {
+    var res = stripeGet_(key, 'checkout/sessions?limit=100&status=complete' + (since ? '&created[gte]=' + since : '') + (after ? '&starting_after=' + after : ''));
+    if (res.code !== 200) throw new Error('Stripe ' + res.code + ' on checkout sessions' + (res.code === 401 || res.code === 403 ? ' (STRIPE_KEY needs "Checkout Sessions: Read")' : '') + ': ' + res.text);
+    var data = res.body.data || []; nSess += data.length;
+    data.forEach(function (s) {
+      if (s.mode === 'subscription') {
+        if (s.subscription && (s.payment_status === 'paid' || s.payment_status === 'no_payment_required')) {
+          var id = typeof s.subscription === 'string' ? s.subscription : s.subscription.id;
+          if (!subSess[id]) subSess[id] = s;
+        }
+        return;
+      }
+      if (s.payment_status !== 'paid' || byKey[s.id] != null) return;
+      var d = s.customer_details || {};
+      add.push([new Date(s.created * 1000), safe_(clean_(d.name, 120)), safe_(clean_(d.email, 254).toLowerCase()), safe_(clean_(d.phone, 20)),
+        (s.amount_total || 0) / 100, String(s.currency || '').toUpperCase(), s.id, s.payment_link || '', '',
+        (s.amount_total || 0) >= 20000 ? 'Investor Edition' : 'Crawler Kit', safe_(githubField_(s)),
+        typeof s.customer === 'string' ? s.customer : (s.customer || {}).id || '', '', '', '']);
+      byKey[s.id] = -1;
+      if (s.created > newest) newest = s.created;
+    });
+    if (!res.body.has_more || !data.length) break;
+    after = data[data.length - 1].id;
+  }
+  log.push('Stripe: Checkout Sessions read OK (' + nSess + ' completed since ' + (since ? ymd_(new Date(since * 1000)) : 'the start') + ')');
+
+  // 2. every subscription: one row each, kept up to date
+  var subs = [], subErr = '';
+  after = '';
+  for (page = 0; page < 20; page++) {
+    var sr = stripeGet_(key, 'subscriptions?status=all&limit=100' + (after ? '&starting_after=' + after : ''));
+    if (sr.code === 401 || sr.code === 403) { subErr = 'STRIPE_KEY needs "Subscriptions: Read" (Stripe ' + sr.code + ' on subscriptions)'; break; }
+    if (sr.code !== 200) throw new Error('Stripe ' + sr.code + ' on subscriptions: ' + sr.text);
+    subs = subs.concat(sr.body.data || []);
+    if (!sr.body.has_more || !(sr.body.data || []).length) break;
+    after = sr.body.data[sr.body.data.length - 1].id;
+  }
+  log.push(subErr ? 'Stripe: ' + subErr : 'Stripe: Subscriptions read OK (' + subs.length + ')');
+
+  if (subErr || !subCols) {
+    // fall back to the old way so nobody who paid is missing: one row per subscription checkout, no status yet
+    Object.keys(subSess).forEach(function (id) {
+      var s = subSess[id], d = s.customer_details || {};
+      if (byKey[s.id] != null || byKey[id] != null) return;
+      add.push([new Date(s.created * 1000), safe_(clean_(d.name, 120)), safe_(clean_(d.email, 254).toLowerCase()), safe_(clean_(d.phone, 20)),
+        (s.amount_subtotal != null ? s.amount_subtotal : s.amount_total || 0) / 100, String(s.currency || '').toUpperCase(), s.id, s.payment_link || '', '',
+        planLabel_(s.amount_subtotal != null ? s.amount_subtotal : s.amount_total, 'month'), '', typeof s.customer === 'string' ? s.customer : (s.customer || {}).id || '', '', '', '']);
+      byKey[s.id] = -1;
+      if (s.created > newest) newest = s.created;
+    });
+  } else {
+    var custOk = true;
+    subs.forEach(function (sub) {
+      if (SKIP_STATUS[sub.status]) return;
+      var item = ((sub.items || {}).data || [])[0] || {}, price = item.price || item.plan || {};
+      var cents = price.unit_amount != null ? price.unit_amount : price.amount, interval = (price.recurring || {}).interval || price.interval || 'month';
+      var plan = planLabel_(cents, interval), amount = (+cents || 0) * (item.quantity || 1) / 100;
+      var periodEnd = sub.current_period_end || item.current_period_end;   // newer Stripe API versions keep it on the item
+      var ended = sub.status === 'canceled', ends = ended ? (sub.ended_at || sub.canceled_at) : (sub.cancel_at || (sub.cancel_at_period_end ? periodEnd : null));
+      var when = ends || periodEnd, renews = when ? new Date(when * 1000) : '';
+      var cancels = ended ? 'ended' : (sub.cancel_at_period_end || sub.cancel_at) ? 'yes' : 'no';
+      var s = subSess[sub.id], at = byKey[sub.id];
+      if (at == null && !s) {                                       // not in this sync's window: find its checkout by subscription id
+        var one = stripeGet_(key, 'checkout/sessions?limit=1&subscription=' + encodeURIComponent(sub.id));
+        if (one.code === 200 && (one.body.data || [])[0]) s = one.body.data[0];
+      }
+      if (at == null && s && byKey[s.id] != null && byKey[s.id] >= 0) at = byKey[s.id];   // a row an older sync keyed by its checkout session
+      var d = (s && s.customer_details) || {}, cust = typeof sub.customer === 'string' ? sub.customer : (sub.customer || {}).id || '';
+      if (at == null) {
+        var note = '';
+        if (!d.email && cust && custOk) {                           // no checkout (made in the Dashboard): the customer record
+          var c = stripeGet_(key, 'customers/' + encodeURIComponent(cust));
+          if (c.code === 200) d = {name: c.body.name, email: c.body.email, phone: c.body.phone};
+          else if (c.code === 401 || c.code === 403) { custOk = false; log.push('Stripe: no name or email for ' + sub.id + ' without "Customers: Read" (optional)'); }
+        }
+        if (!d.email) note = 'NEEDS YOU: no email from Stripe for this subscription; fill in name and email, then clear this cell';
+        add.push([new Date((sub.start_date || sub.created) * 1000), safe_(clean_(d.name, 120)), safe_(clean_(d.email, 254).toLowerCase()), safe_(clean_(d.phone, 20)),
+          amount, String(sub.currency || price.currency || '').toUpperCase(), sub.id, (s && s.payment_link) || '', note, plan, '', cust, sub.status, renews, cancels]);
+        byKey[sub.id] = -1;
+      } else if (at >= 0) {
+        var r = rows[at], want = {};
+        want[P.key] = sub.id; want[P.product] = plan; want[P.amount] = amount; want[P.status] = sub.status; want[P.renews] = renews; want[P.cancels] = cancels;
+        if (!r[P.customer] && cust) want[P.customer] = cust;
+        if (!r[P.email] && d.email) { want[P.email] = safe_(clean_(d.email, 254).toLowerCase()); if (!r[P.name] && d.name) want[P.name] = safe_(clean_(d.name, 120)); }
+        Object.keys(want).forEach(function (c) { if (!sameCell_(r[c], want[c])) upd.push({row: at + 2, col: +c, from: r[c], to: want[c], sub: sub.id}); });
+        byKey[sub.id] = at;
+      }
+      if (s && s.created > newest) newest = s.created;
+    });
+  }
+
+  // 3. write (or, in a dry run, say what would be written)
+  add.sort(function (a, b) { return a[0] - b[0]; });
+  if (dry) {
+    log.push(add.length ? 'Would add ' + add.length + ' row' + (add.length > 1 ? 's' : '') + ' at row ' + (last + 1) + ':' : 'Would add no rows.');
+    add.forEach(function (r) {
+      log.push('  ' + ymd_(r[P.paid_at]) + ' | ' + r[P.product] + ' | $' + r[P.amount] + ' ' + r[P.currency] + (r[P.status] ? ' | ' + r[P.status] + ' | ' + (r[P.cancels] === 'no' ? 'renews ' : 'ends ') + ymd_(r[P.renews]) + ' | cancels at period end: ' + r[P.cancels] : '') +
+        ' | ' + mask_(plain_(r[P.email])) + ' | ' + maskName_(plain_(r[P.name])) + ' | ' + String(r[P.key]).slice(0, 8) + '...' + (r[P.delivered] ? ' | ' + r[P.delivered] : ''));
+    });
+    log.push(upd.length ? 'Would update ' + upd.length + ' cell' + (upd.length > 1 ? 's' : '') + ':' : 'Would update no cells.');
+    upd.forEach(function (u) {
+      var show = function (v) { return u.col === P.email ? mask_(plain_(v)) : u.col === P.name ? maskName_(plain_(v)) : ymd_(v); };
+      log.push('  row ' + u.row + ' ' + PAID_HEAD[u.col] + ': ' + show(u.from) + ' -> ' + show(u.to));
+    });
+  } else {
+    if (add.length) putRows_(sh, last + 1, subCols ? add : add.map(function (r) { return r.slice(0, 12); }));
+    upd.forEach(function (u) { sh.getRange(u.row, u.col + 1).setValue(u.to); });
+    if (add.length || upd.length) log.push('Paid: added ' + add.length + ' rows, updated ' + upd.length + ' cells');
+  }
+  if (add.length) markPaidOnWaitlist_(add, dry, log);
+  if (newest > since) {
+    if (dry) log.push('PAID_SINCE: would go from ' + since + ' to ' + (newest - 3600));
+    else props.setProperty('PAID_SINCE', String(newest - 3600));   // an hour of overlap; duplicates are skipped by session or subscription id
+  }
+  if (dry) {                                                      // the emails a real sync would send: rows as they would be after it
+    var after_ = rows.map(function (r) { return r.slice(); });
+    upd.forEach(function (u) { after_[u.row - 2][u.col] = u.to; });
+    deliverPending_(true, log, after_.concat(add));
+  } else deliverPending_(false, log);
+  if (subErr) problems.push(subErr);
+  if (!subCols) problems.push('Paid M1:O11 holds something other than the old Sales box, so the subscription columns were not added (subscriptions were added the old way, one row per checkout); move it, then run syncPaid');
+  if (problems.length) {
+    if (dry) log.push('Would end with an error: ' + problems.join('; '));
+    else throw new Error(problems.join('; ') + '. Everything else synced.');
+  }
+  return log.join('\n');
+}
+
+// a buyer who signed up on the page first: their Waitlist row says "paid" (one-time) or "paid $5/mo" (subscription)
+function markPaidOnWaitlist_(add, dry, log) {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(WAIT); if (!sh) return;
+  var last = lastRow_(sh); if (last < 2) return;
   var emails = {};
-  add.forEach(function (r) { if (r[2]) emails[r[2]] = r[9] === SUB_PRODUCT ? 'paid founding $5/mo' : 'paid'; });
-  var tiers = sh.getRange(2, 4, last - 1, 2).getValues();
-  var changed = false;
-  tiers.forEach(function (r) { var w = emails[String(r[0]).toLowerCase()]; if (w) { r[1] = w; changed = true; } });
-  if (changed) sh.getRange(2, 4, last - 1, 2).setValues(tiers);
+  add.forEach(function (r) { var e = plain_(r[P.email]); if (e) emails[e] = isSubRow_(r) ? 'paid ' + (r[P.product] === LEGACY_SUB ? '$5/mo' : r[P.product]) : 'paid'; });
+  var tiers = sh.getRange(2, 4, last - 1, 2).getValues(), n = 0;
+  tiers.forEach(function (r) { var w = emails[plain_(r[0]).toLowerCase()]; if (w && r[1] !== w) { r[1] = w; n++; } });
+  if (!n) return;
+  if (dry) { log.push('Would mark ' + n + ' Waitlist row' + (n > 1 ? 's' : '') + ' as paid'); return; }
+  sh.getRange(2, 4, last - 1, 2).setValues(tiers);
 }
 
 // run once: makes both tabs and checks Stripe every 10 minutes
@@ -194,7 +371,8 @@ function setup() {
 }
 
 // ======================================================================================================
-// ---- Delivery: every new sale gets its download by email, plus a GitHub invite if they gave a username ----
+// ---- Delivery: every new one-time sale gets its download by email, plus a GitHub invite if they gave a username;
+// every new subscription gets the welcome email with its plan, price, renewal terms and cancel link ----
 // Runs inside syncPaid (every 10 minutes). Buyers without GitHub still get everything: the download link
 // always works, and they can reply with a username later.
 //
@@ -204,6 +382,9 @@ function setup() {
 //   KIT_GUIDE, INVESTOR_GUIDE       : (optional) link to each install guide
 //   KIT_REPO, INVESTOR_REPO         : (optional) owner/name of each private GitHub repo
 //   GITHUB_TOKEN                    : (optional) fine-grained token with Administration read & write on those two repos only
+//   MANAGE_LINK                     : the Stripe customer portal login (https://billing.stripe.com/p/login/...); needed for welcomes
+//   TERMS_URL                       : the live Terms page
+//   APP_URL                         : (optional) the hosted app; the welcome links it once set
 //   DELIVER_SINCE                   : set by setupDelivery(); sales before it are never emailed
 // The 'delivered' column says what happened. Anything that needs Brock's hand starts with NEEDS YOU, and he gets an email.
 // ======================================================================================================
@@ -252,56 +433,74 @@ function deliveryEmail_(product, name, links, gh) {
   return body + PRODUCTS[product].extra + 'Stuck on install or have a question? Just reply to this email.\n\nBrock\nBMG Capital';
 }
 
-function deliverPending_() {
+// dry: log what would be emailed instead of emailing (rows: the Paid rows as they would be after the sync)
+function deliverPending_(dry, log, rows) {
   var props = PropertiesService.getScriptProperties(), since = +(props.getProperty('DELIVER_SINCE') || 0);
-  if (!since) return;                                               // automation is off until setupDelivery() runs
-  var sh = tab_(PAID, PAID_HEAD), last = lastRow_(sh); if (last < 2) return;
-  var rows = sh.getRange(2, 1, last - 1, PAID_HEAD.length).getValues(), owner = Session.getEffectiveUser().getEmail(), sent = 0;
+  if (!since) { if (dry) log.push('Emails: delivery is off (setupDelivery has not run), nothing would be sent'); return; }
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(PAID); if (!sh && !dry) return;
+  if (!rows) {
+    var last = lastRow_(sh); if (last < 2) return;
+    var w = sh.getRange(1, 13).getValue() === PAID_HEAD[12] ? PAID_HEAD.length : 12;   // M:O only once they hold the subscription columns
+    rows = sh.getRange(2, 1, last - 1, w).getValues();
+    rows.forEach(function (r) { while (r.length < PAID_HEAD.length) r.push(''); });
+  }
+  var owner = Session.getEffectiveUser().getEmail(), sent = 0;
   for (var i = 0; i < rows.length && sent < 20; i++) {
     var r = rows[i];
-    if (r[8] !== '' || !(r[0] instanceof Date) || r[0].getTime() / 1000 < since || !r[2]) continue;
-    if (r[9] === SUB_PRODUCT) { welcomeFounding_(sh.getRange(i + 2, 9), r, owner); sent++; continue; }
-    var product = PRODUCTS[r[9]] ? r[9] : (+r[4] >= 200 ? 'Investor Edition' : 'Crawler Kit'), k = PRODUCTS[product].key;
+    if (r[P.delivered] !== '' || !(r[P.paid_at] instanceof Date) || r[P.paid_at].getTime() / 1000 < since || !r[P.email]) continue;
+    if (isSubRow_(r)) {
+      if (r[P.status] !== '' && r[P.status] !== 'active' && r[P.status] !== 'trialing') continue;   // welcomed once it is active
+      if (dry) { log.push('Would email a welcome to ' + mask_(plain_(r[P.email])) + ' (' + (r[P.product] === LEGACY_SUB ? '$5/mo' : r[P.product]) + ')'); sent++; continue; }
+      welcomeSub_(sh.getRange(i + 2, P.delivered + 1), r, owner); sent++; continue;
+    }
+    var product = PRODUCTS[r[P.product]] ? r[P.product] : (+r[P.amount] >= 200 ? 'Investor Edition' : 'Crawler Kit'), k = PRODUCTS[product].key;
+    if (dry) { log.push('Would email the ' + product + ' download to ' + mask_(plain_(r[P.email]))); sent++; continue; }
     var links = {download: props.getProperty(k + '_DOWNLOAD'), guide: props.getProperty(k + '_GUIDE'), repo: props.getProperty(k + '_REPO')};
-    var cell = sh.getRange(i + 2, 9), stamp = Utilities.formatDate(new Date(), 'America/New_York', 'yyyy-MM-dd HH:mm');
+    var cell = sh.getRange(i + 2, P.delivered + 1), stamp = Utilities.formatDate(new Date(), 'America/New_York', 'yyyy-MM-dd HH:mm');
     if (!links.download) {
       cell.setValue('NEEDS YOU: no ' + k + '_DOWNLOAD link set, nothing sent (' + stamp + ')');
-      MailApp.sendEmail(owner, 'Crawler sale needs you: ' + product + ' for ' + r[2], 'A ' + product + ' sale came in from ' + r[2] + ' but ' + k + '_DOWNLOAD is not set in the Apps Script properties, so nothing was sent. Send it by hand, or set the link and clear the delivered cell to resend.');
+      MailApp.sendEmail(owner, 'Crawler sale needs you: ' + product + ' for ' + plain_(r[P.email]), 'A ' + product + ' sale came in from ' + plain_(r[P.email]) + ' but ' + k + '_DOWNLOAD is not set in the Apps Script properties, so nothing was sent. Send it by hand, or set the link and clear the delivered cell to resend.');
       continue;
     }
-    var raw = String(r[10] || '').replace(/^'/, ''), user = githubUser_(raw), gh = {raw: raw, user: user, status: ''};
+    var raw = plain_(r[P.github]), user = githubUser_(raw), gh = {raw: raw, user: user, status: ''};
     if (user) gh.status = inviteGithub_(links.repo, user);
-    MailApp.sendEmail({to: r[2], subject: 'Your ' + product + ' is here', body: deliveryEmail_(product, r[1], links, gh), name: 'Brock · BMG Capital', replyTo: owner});
+    MailApp.sendEmail({to: plain_(r[P.email]), subject: 'Your ' + product + ' is here', body: deliveryEmail_(product, plain_(r[P.name]), links, gh), name: 'Brock · BMG Capital', replyTo: owner});
     sent++;
     var note = 'emailed ' + stamp + (user ? '; GitHub @' + user + ': ' + gh.status : raw ? '; GitHub "' + raw + '" not a valid username' : '; no GitHub');
     var trouble = (user && /^failed/.test(gh.status)) || (raw && !user);
     cell.setValue((trouble ? 'NEEDS YOU: ' : '') + note);
-    if (trouble) MailApp.sendEmail(owner, 'Crawler sale: add GitHub by hand for ' + r[2], product + ' buyer ' + r[2] + ' got the download email, but the GitHub invite did not go through: ' + note + '. They were asked to reply with their exact username.');
+    if (trouble) MailApp.sendEmail(owner, 'Crawler sale: add GitHub by hand for ' + plain_(r[P.email]), product + ' buyer ' + plain_(r[P.email]) + ' got the download email, but the GitHub invite did not go through: ' + note + '. They were asked to reply with their exact username.');
   }
+  if (dry && !sent) log.push('Emails: none would be sent');
 }
 
-// ---- Founding members: the confirmation email California's auto-renewal law asks for (the terms, the price,
-// how to cancel), sent once per new subscription. It needs MANAGE_LINK in Script properties: the Stripe customer
-// portal login link (https://billing.stripe.com/p/login/...). Without it nothing is sent and the row says NEEDS YOU.
-function welcomeEmail_(name, manage) {
-  var first = String(name || '').split(' ')[0] || 'there';
-  return 'Hi ' + first + ',\n\nYou\'re a founding member of the Crawler. Thank you.\n\n' +
-    'What you get now: a weekly email of what changed in your stocks\' SEC filings, with the filing and page for every figure. ' +
-    'Plus the app when it opens. To change your stocks, reply to this email with your tickers.\n\n' +
-    'Your plan: $5/month, renews monthly until you cancel. Your founding price stays $5 for as long as you stay subscribed.\n' +
+// ---- Subscribers: the confirmation email California's auto-renewal law asks for (the terms, the price, how to
+// cancel), sent once per new subscription. It needs MANAGE_LINK in Script properties: the Stripe customer portal login
+// link (https://billing.stripe.com/p/login/...). Without it nothing is sent and the row says NEEDS YOU.
+function welcomeEmail_(name, plan, amount, manage) {
+  var props = PropertiesService.getScriptProperties(), first = String(name || '').split(' ')[0] || 'there';
+  var yearly = /\/yr$/.test(plan), money = '$' + (amount % 1 ? (+amount).toFixed(2) : String(amount)), per = yearly ? 'year' : 'month';
+  var app = props.getProperty('APP_URL');
+  return 'Hi ' + first + ',\n\nThanks for subscribing to the Crawler.\n\n' +
+    'Your plan: the ' + money + ' plan, ' + money + ' a ' + per + ', renews ' + (yearly ? 'yearly' : 'monthly') + ' until you cancel.' +
+    (money === '$5' && !yearly ? ' That\'s the founding price: it stays $5 a month for as long as you stay subscribed.' : '') + '\n' +
     'Cancel anytime online in one click: ' + manage + '\n' +
-    'If you cancel, you keep access through the month you paid for. No partial refunds. Billing problem? Just reply.\n\n' +
-    'Terms: ' + (PropertiesService.getScriptProperties().getProperty('TERMS_URL') || 'see the Terms link on the sign-up page') + '\n\n' +
+    'If you cancel, you keep your plan through the ' + per + ' you paid for. No partial refunds. Billing problem? Just reply.\n\n' +
+    (app ? 'Open the app: ' + app + '\nSign in with this email address and your plan is on.\n\n'
+         : 'The app opens soon. We\'ll email you the link the day it opens.\n\n') +
+    'Terms: ' + (props.getProperty('TERMS_URL') || 'see the Terms link on the sign-up page') + '\n\n' +
     'Not investment advice. Facts from SEC filings, with the page.\n\nBrock\nBMG Capital';
 }
-function welcomeFounding_(cell, r, owner) {
+function welcomeSub_(cell, r, owner) {
   var manage = PropertiesService.getScriptProperties().getProperty('MANAGE_LINK'), stamp = Utilities.formatDate(new Date(), 'America/New_York', 'yyyy-MM-dd HH:mm');
+  var plan = r[P.product] === LEGACY_SUB ? '$5/mo' : r[P.product], email = plain_(r[P.email]);
   if (!manage) {
-    cell.setValue('NEEDS YOU: no MANAGE_LINK set, founding welcome not sent (' + stamp + ')');
-    MailApp.sendEmail(owner, 'Founding member needs you: ' + r[2], 'A founding subscription came in from ' + r[2] + ' but MANAGE_LINK (the Stripe customer portal link) is not set in the Apps Script properties, so no welcome email went out. Set it and clear the delivered cell to resend.');
+    cell.setValue('NEEDS YOU: no MANAGE_LINK set, welcome not sent (' + stamp + ')');
+    MailApp.sendEmail(owner, 'New subscriber needs you: ' + email, 'A ' + plan + ' subscription came in from ' + email + ' but MANAGE_LINK (the Stripe customer portal link) is not set in the Apps Script properties, so no welcome email went out. Set it and clear the delivered cell to resend.');
     return;
   }
-  MailApp.sendEmail({to: r[2], subject: 'Welcome, founding member: your $5/month plan', body: welcomeEmail_(r[1], manage), name: 'Brock · BMG Capital', replyTo: owner});
+  var amount = +r[P.amount] || (/^\$(\d+(\.\d+)?)/.exec(plan) || [0, 0])[1];
+  MailApp.sendEmail({to: email, subject: 'Welcome to the Crawler: your ' + plan.replace('/mo', ' a month').replace('/yr', ' a year') + ' plan', body: welcomeEmail_(plain_(r[P.name]), plan, +amount, manage), name: 'Brock · BMG Capital', replyTo: owner});
   cell.setValue('welcome emailed ' + stamp);
 }
 

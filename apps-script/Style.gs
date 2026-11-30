@@ -6,7 +6,9 @@
  * The boxes sit in columns the script never writes:
  *   Waitlist A:K -> box L1:P (signups by tier and by source; K is stocks)
  *   Visits   A:H -> box J1:P (funnel totals, % of visits, totals by source)
- *   Paid     A:L -> box M1:O (revenue, sales, by product, deliveries that need Brock; L is the Stripe customer id)
+ *   Paid     A:O -> box Q1:S (one-time sales, subscriptions by plan and status, deliveries that need Brock;
+ *                      L is the Stripe customer id, M:O the subscription status, renewal or end date, cancels at period end.
+ *                      The box used to sit at M1:O; Code.gs moves it here the first time it syncs subscriptions)
  * Code.gs finds its next row from column A only (lastRow_), so the boxes never push new rows down.
  * It also drops a leftover 'page' column from Waitlist (Code.gs stopped writing it).
  */
@@ -16,9 +18,9 @@ var STYLE = {
              fmt: {1: 'yyyy-mm-dd h:mm am/pm', 2: 'yyyy-mm-dd h:mm am/pm'}},
   Visits:   {accent: '#1a73e8', band: '#e8f0fe', dark: '#174ea6', cols: 8, key: [2, 3],
              wrap: {}, max: 200, center: [3, 4, 5, 6, 7, 8], fmt: {3: '#,##0', 4: '#,##0', 5: '#,##0', 6: '#,##0', 7: '#,##0', 8: '#,##0'}},
-  Paid:     {accent: '#8430ce', band: '#f3e8fd', dark: '#681da8', cols: 12, key: [3, 5, 10],
-             wrap: {9: 300}, max: 300, center: [6],
-             fmt: {1: 'yyyy-mm-dd h:mm am/pm', 5: '$#,##0.00'}}
+  Paid:     {accent: '#8430ce', band: '#f3e8fd', dark: '#681da8', cols: 15, key: [3, 5, 10, 13],
+             wrap: {9: 300}, max: 300, center: [6, 13, 15],
+             fmt: {1: 'yyyy-mm-dd h:mm am/pm', 5: '$#,##0.00', 14: 'yyyy-mm-dd'}}
 };
 
 function styleSheets() {
@@ -124,27 +126,33 @@ function visitsBox_(sh) {
 function paidBox_(sh) {
   var st = STYLE.Paid, title = 'Sales';
   if (!sh) return 'Paid: no tab';
-  if (!boxFree_(sh, 'M1:O20', title)) return 'Paid: M1:O20 not empty, box NOT written';
-  sh.getRange('M1').setValue(title);
-  sh.getRange('M2:N5').setValues([
-    ['Total revenue', '=SUM(E2:E)'],
-    ['Number of sales', '=COUNTA(G2:G)'],
-    ['Average sale', '=IFERROR(N2/N3,0)'],
+  if (!boxFree_(sh, 'Q1:S24', title)) return 'Paid: Q1:S24 not empty, box NOT written';
+  sh.getRange('Q1').setValue(title);
+  sh.getRange('Q2:R6').setValues([
+    ['One-time revenue', '=SUMIF(J2:J,"Crawler Kit",E2:E)+SUMIF(J2:J,"Investor Edition",E2:E)'],
+    ['One-time sales', '=COUNTIF(J2:J,"Crawler Kit")+COUNTIF(J2:J,"Investor Edition")'],
+    ['Active subscriptions', '=COUNTIF(M2:M,"active")'],
+    ['Monthly revenue, active', '=SUMIFS(E2:E,M2:M,"active",J2:J,"*/mo")'],
     ['Deliveries that need you', '=COUNTIF(I2:I,"NEEDS YOU*")']]);
-  sh.getRange('M7:O7').setValues([['product', 'sales', 'revenue']]);
-  sh.getRange('M8:O9').setValues([
-    ['Crawler Kit', '=COUNTIF(J2:J,M8)', '=SUMIF(J2:J,M8,E2:E)'],
-    ['Investor Edition', '=COUNTIF(J2:J,M9)', '=SUMIF(J2:J,M9,E2:E)']]);
-  sh.getRange('M10:O10').setValues([['Founding $5/mo', '=COUNTIF(J2:J,M10)', '=SUMIF(J2:J,M10,E2:E)']]);
-  sh.getRange('M11:O11').setValues([['Other / blank', '=N3-N8-N9-N10', '=N2-O8-O9-O10']]);
-  sh.getRange('N2').setNumberFormat('$#,##0.00'); sh.getRange('N4').setNumberFormat('$#,##0.00');
-  sh.getRange('O8:O11').setNumberFormat('$#,##0.00');
-  sh.getRange('M2:N2').setFontWeight('bold').setFontSize(12);
-  sh.getRange('M2:M11').setFontWeight('bold');
-  sh.getRange('N2:O11').setHorizontalAlignment('center');
-  sh.getRange('N5').setFontColor('#c5221f').setFontWeight('bold');
-  boxStyle_(sh, st, 'M1:O1', ['M7:O7'], 'M1:O11', [180, 90, 100], 13);
-  return 'Paid: box M1:O11 written';
+  sh.getRange('Q8:S8').setValues([['product or plan', 'rows', 'active']]);
+  sh.getRange('Q9:S13').setValues([
+    ['Crawler Kit', '=COUNTIF(J2:J,Q9)', ''],
+    ['Investor Edition', '=COUNTIF(J2:J,Q10)', ''],
+    ['$5/mo', '=COUNTIF(J2:J,Q11)', '=COUNTIFS(J2:J,Q11,M2:M,"active")'],
+    ['$15/mo', '=COUNTIF(J2:J,Q12)', '=COUNTIFS(J2:J,Q12,M2:M,"active")'],
+    ['Founding $5/mo (older rows)', '=COUNTIF(J2:J,"Founding $5/mo")', '']]);
+  sh.getRange('Q15:R15').setValues([['subscription status', 'count']]);
+  sh.getRange('Q16:R19').setValues([
+    ['active', '=COUNTIF(M2:M,Q16)'], ['past_due', '=COUNTIF(M2:M,Q17)'], ['canceled', '=COUNTIF(M2:M,Q18)'],
+    ['other', '=COUNTA(M2:M)-R16-R17-R18']]);
+  sh.getRange('Q11:Q12').setNumberFormat('@');                      // "$5/mo" stays text
+  sh.getRange('R2').setNumberFormat('$#,##0.00'); sh.getRange('R5').setNumberFormat('$#,##0.00');
+  sh.getRange('Q2:R2').setFontWeight('bold').setFontSize(12);
+  sh.getRange('Q2:Q19').setFontWeight('bold');
+  sh.getRange('R2:S19').setHorizontalAlignment('center');
+  sh.getRange('R6').setFontColor('#c5221f').setFontWeight('bold');
+  boxStyle_(sh, st, 'Q1:S1', ['Q8:S8', 'Q15:S15'], 'Q1:S19', [210, 80, 80], 17);
+  return 'Paid: box Q1:S19 written';
 }
 
 // read-only: where Code.gs will write the next row on each tab (lastRow_ + 1), next to what getLastRow() would say

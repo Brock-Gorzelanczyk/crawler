@@ -2,52 +2,58 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Terms · BMG Capital</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<meta name="color-scheme" content="light">
+<title>Terms · Crawler · BMG Capital</title>
+<link rel="icon" href="assets/app-icon.png?v=b4a02bd8">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&amp;display=swap" rel="stylesheet">
 <style>
-  :root{--bg:#05070c;--text:#eef2f7;--muted:#9aa4b2;--cyan:#6ff4ff;--pink:#ff3da6;--gold:#ffc24d}
+  :root{--ink:#1f2328;--text:#3d4249;--dim:#5f646b;--line:#e7e8ea;--soft:#f6f7f8;--link:#1f4fd1;--tag:#b0149a}
   *{box-sizing:border-box}
-  html,body{margin:0;background:var(--bg);color:var(--text);font:400 17px/1.6 Inter,system-ui,sans-serif;overflow-wrap:break-word}
-  main{max-width:680px;margin:0 auto;padding:28px 16px 48px}
-  h1{font-size:clamp(32px,8vw,40px);font-weight:800;letter-spacing:-.02em;margin:0 0 6px;line-height:1.1}
-  h2{font-size:20px;margin:30px 0 6px;scroll-margin-top:16px}
-  p,li{color:#c9d1dc} .muted{color:var(--muted);font-size:14px}
-  li{margin-bottom:6px}
-  b{color:var(--text)}
-  a{color:var(--cyan)}
-  .draft{border:1.5px solid var(--gold);color:var(--gold);border-radius:12px;padding:10px 14px;font-weight:700;margin:14px 0 18px}
-  .box{border-left:3px solid var(--pink);padding:2px 0 2px 14px}
+  html,body{margin:0;background:#fff;color:var(--ink);font:400 17px/1.6 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-wrap:break-word;-webkit-text-size-adjust:100%}
+  main{max-width:700px;margin:0 auto;padding:20px 16px 56px}
+  .back{display:inline-flex;align-items:center;min-height:44px;font-weight:600;color:var(--ink);text-decoration:none}
+  .back:hover{text-decoration:underline}
+  h1{font-size:clamp(34px,8vw,44px);font-weight:700;letter-spacing:-.025em;margin:8px 0 6px;line-height:1.1}
+  h2{font-size:21px;line-height:1.3;margin:34px 0 8px;scroll-margin-top:16px}
+  p,li{color:var(--text)} .muted{color:var(--dim);font-size:15px}
+  li{margin-bottom:8px}
+  b{color:var(--ink)}
+  a{color:var(--link)}
+  .draft{border:1.5px solid #f79009;background:#fffaeb;color:#93370d;border-radius:12px;padding:10px 14px;font-weight:600;margin:14px 0 18px}
+  .box{border-left:4px solid var(--tag);background:var(--soft);border-radius:0 12px 12px 0;padding:12px 16px;margin:10px 0 14px}
+  .box p{margin:0;color:var(--ink)}
 </style>
 </head>
 <body>
 <main>
-  <p><a href="./">&larr; Back</a></p>
+  <a class="back" href="./">&larr; Back</a>
   <p class="draft">Draft, to be reviewed by a lawyer before launch.</p>
   <h1>Terms</h1>
   <p class="muted">BMG Capital · the Crawler · last updated November 29, 2026</p>
-  <p>These are the rules for using the Crawler, its emails and, when it opens, its app. They're written in plain English on purpose. By joining the waitlist or subscribing, you agree to them.</p>
+  <p>These are the rules for using the Crawler: its app, its sign-up page and its emails. They're written in plain English on purpose. By joining the waitlist, opening the app or subscribing, you agree to them.</p>
 
   <h2 id="service">1. What the service is</h2>
-  <p>The Crawler is software that reads public SEC filings (such as 10-Ks, 10-Qs, 8-Ks, Form 4s and Schedule 13Gs) and shows the figures it finds, each with the filing and page it came from. Today the paid service is a <b>weekly email</b> of what changed in the SEC filings of the stocks you tell us about. The <b>app is not open yet</b>; founding members get it when it opens. We'll keep the weekly email going until then.</p>
+  <p>The Crawler is a web app that reads public SEC filings (such as 10-Ks, 10-Qs, 8-Ks, Form 4s and Schedule 13Gs) and shows what it finds, each with the filing and page it came from: what changed in a company's latest report, and insider trades and the company's filings on one timeline.</p>
+  <p>Not every company has been read yet. A company the Crawler hasn't read says <b>"Not read yet"</b>, and new companies are added over time. There are three plans: <b>Free</b>, <b>$5 a month</b> and <b>$15 a month</b>. What each includes is listed under Plans on the sign-up page. The Free plan costs nothing and needs no card. Anything marked <b>"coming soon"</b> (such as alerts) isn't built yet and isn't part of what you pay for until it is. If you subscribe before the app opens, we'll email you the link the day it opens.</p>
 
   <h2 id="advice">2. Not investment advice</h2>
-  <p><b>Not investment advice. Facts from SEC filings, with the page.</b> We don't tell you to buy, sell or hold anything. We give no ratings, price targets or opinions on whether a stock is a good investment, and nothing we send is tailored to your money, goals or situation.</p>
-  <p>We're a publisher of impersonal information: the same facts, from the same filings, for everyone who follows the same stock, sent on a regular schedule rather than timed to market moves. The stocks you pick only decide which companies' facts you see. Do your own research, and talk to a licensed professional before making investment decisions.</p>
+  <p><b>Not investment advice. Facts from SEC filings, with the page.</b> We don't tell you to buy, sell or hold anything. We give no ratings, price targets or opinions on whether a stock is a good investment, and nothing we show or send is tailored to your money, goals or situation.</p>
+  <p>We're a publisher of impersonal information: the same facts, from the same filings, for everyone who looks at the same stock. The stocks you pick only decide which companies' facts you see. Do your own research, and talk to a licensed professional before making investment decisions.</p>
   <p>BMG Capital or its owner may own shares of companies that show up in the service. When we feature a company we hold in our own posts or videos, we say so.</p>
 
   <h2 id="billing">3. Subscription, renewal, cancelling and refunds</h2>
   <div class="box">
-    <p><b>$5/month, renews monthly until you cancel. Cancel anytime online in one click.</b></p>
+    <p><b>Paid plans are $5 a month or $15 a month. Each renews monthly until you cancel. Cancel anytime online in one click.</b></p>
   </div>
   <ul>
-    <li><b>Billing.</b> The founding member plan is $5 a month (plus any sales tax that applies), charged by Stripe when you subscribe and then every month on the same date until you cancel. We never see or store your card number.</li>
-    <li><b>Auto-renewal.</b> Your subscription renews automatically each month. You agree to this when you tick the box before checkout.</li>
+    <li><b>Billing.</b> The $5 plan is $5 a month and the $15 plan is $15 a month (plus any sales tax that applies), charged by Stripe when you subscribe and then every month on the same date until you cancel. We never see or store your card number.</li>
+    <li><b>Auto-renewal.</b> Your subscription renews automatically each month. The sign-up page shows the price and the renewal next to each plan's button, Stripe's checkout shows them again before you pay, and you agree to them when you subscribe.</li>
     <li><b>Cancelling.</b> Cancel anytime online, in one click: <a href="https://billing.stripe.com/p/login/4gMbJ17AYaBK8Ft8EVfMA00">Manage or cancel your subscription</a>. Enter the email you subscribed with and Stripe sends you a sign-in link. The same link is in your welcome email. You don't have to call or email anyone, though you can also <a href="#contact">email us</a> and we'll cancel it for you. Cancelling stops the next charge.</li>
     <li><b>After you cancel.</b> Your cancellation takes effect at the end of the billing period: you keep access through the month you paid for. We don't give partial refunds for unused days.</li>
-    <li><b>Founding price.</b> Founding members keep $5 a month for as long as their subscription stays active. If you cancel and come back later, the price at that time applies.</li>
+    <li><b>Founding price.</b> The $5 plan is a founding price. If you subscribe to it, you keep $5 a month for as long as your subscription stays active. If you cancel and come back later, the price at that time applies.</li>
     <li><b>Price changes.</b> If we ever change the price of a plan you're on, we'll email you at least 30 days before the new price applies, so you can cancel first if you want to.</li>
     <li><b>Reminders.</b> We'll email you a confirmation with these terms when you subscribe, and a reminder once a year while you're subscribed.</li>
     <li><b>Billing problems.</b> Charged twice, charged after you cancelled, or don't recognize a charge? <a href="#contact">Contact us</a> and we'll look into it and refund mistakes.</li>
@@ -60,7 +66,7 @@
   <h2 id="use">5. Acceptable use</h2>
   <ul>
     <li>Use the service for your own research.</li>
-    <li>Don't resell, republish in bulk or redistribute the emails or app content as your own product. Sharing a figure with its filing and page in a post or a chat is fine.</li>
+    <li>Don't resell, republish in bulk or redistribute the app's content or our emails as your own product. Sharing a figure with its filing and page in a post or a chat is fine.</li>
     <li>Don't scrape, overload, attack or try to get around limits (like the monthly read count) or security.</li>
     <li>Don't use the service to break any law, including securities laws.</li>
     <li>Don't share your account or sign-in links.</li>
@@ -83,7 +89,8 @@
   <p>What we collect and how to delete it is in the <a href="privacy.html">privacy notice</a>.</p>
 
   <h2 id="contact">11. Contact</h2>
-  <p>Questions, billing problems or anything else: <a href="mailto:32bgorzelanczyk@gmail.com">32bgorzelanczyk@gmail.com</a></p>
+  <p>Questions, billing problems or anything else: <a data-contact-email href="mailto:32bgorzelanczyk@gmail.com">32bgorzelanczyk@gmail.com</a></p>
 </main>
+<script src="site.js?v=d3b0f47c"></script>
 </body>
 </html>

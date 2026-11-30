@@ -1,114 +1,146 @@
-# The Crawler: founding member page
+# The Crawler: landing page
 
-The TikTok bio landing page. Pitch: "See why your stock moved, with the receipts." A visitor leaves an email, the stocks they follow and (optionally) a phone number, then picks one:
+The TikTok bio landing page, live at `https://brock-gorzelanczyk.github.io/crawler/`. A beginner should get it in five seconds: "See what changed in your stocks.", one button, and a real screen from the app with the filing page under every number.
 
-- **Founding member ($5 a month)**: a weekly email of what changed in their stocks' SEC filings, with the page for every figure, plus the app when it opens. Price locked for founding members, cancel anytime. Saved on the Waitlist tab as "founding $5/mo (checkout started)", then sent to the Stripe subscription checkout. Until `FOUNDING_LINK` is pasted, nobody is sent to checkout: the row says "founding $5/mo (link not live yet)" and the page tells them they have not been charged.
-- **Join the waitlist (free)**: saved as `free`.
+Three plans, the same rows as the app (`~/bmg-capital-site/desk/watch/config.js`):
 
-Every contact goes into a Google Sheet you own, so someone who opens checkout and leaves is still on the list. The page also shows Free vs Paid (the app's plans when it opens) and four prototype screens.
+- **Free**: "Open the app". Until the app is hosted (`APP_URL` is still the placeholder), every "Open the app" button reads "Join the free waitlist" and goes to the waitlist form instead.
+- **$5 a month** (founding price): straight to the Stripe Payment Link, no form first. Until the app is hosted, the card says the app opens soon and the welcome email says the same.
+- **$15 a month**: the button reads "Opens soon" and is disabled until `STRIPE_LINK_15` is set.
+
+People not ready to pay leave an email (phone and stocks optional) on the waitlist. Every sign-up goes into the Google Sheet "Crawler waitlist". The Sheet's Paid tab lists only what Stripe confirms.
 
 | File | What it is |
 |---|---|
-| `index.html` | The page (no inline script, so the Content-Security-Policy can block injected code) |
-| `app.js` | The form logic. Settings at the top: `ENDPOINT`, `FOUNDING_LINK` ($5/mo Payment Link), `MANAGE_LINK` (Stripe customer portal; shows "Manage or cancel" in the footer). `STRIPE_LINK` and `INVESTOR_LINK` (the old one-time kits) still work but have no option on the page |
-| `terms.html` | Terms, plain English. Marked "Draft, to be reviewed by a lawyer before launch." |
-| `privacy.html` | Privacy notice the form links to. Contact: your Gmail |
-| `apps-script/Code.gs` | Saves sign-ups to the Waitlist tab (one row per person, with their tickers) and pulls Stripe-confirmed payments into the Paid tab; emails each new founding member a welcome with the renewal terms and cancel link |
-| `apps-script/Style.gs` | Colors the tabs and writes the totals boxes |
-| `assets/` | The crawler clip (MP4, animated WebP fallback, poster) and the four app screens (`app-*.webp`). The brain-tour files are no longer on the page |
-| `stamp.py` | Sets each `?v=` in `index.html` to its file's hash. Run after changing any asset or `app.js` |
-| `test/clip_test.js` | The clip on phones: iPhone (WebKit) never gets a video player, Android falls back to WebP |
-| `test/form_test.js` | End-to-end check of the page, the form, Terms and privacy (phone at 375px and desktop) |
+| `index.html` | The page. No inline script, so the Content-Security-Policy blocks injected code |
+| `app.js` | Plans, buttons, waitlist form, counts, the clip. Settings at the top (see below) |
+| `site.js` | Shared by all three pages: stops the page being framed, fills in the contact address and the year. `CONTACT_EMAIL` lives here |
+| `terms.html`, `privacy.html` | Plain-English Terms (marked as a draft for a lawyer) and the privacy notice |
+| `apps-script/Code.gs` | The Sheet's web app: sign-ups to Waitlist, counts to Visits, Stripe payments and subscriptions to Paid, welcome and delivery emails |
+| `apps-script/Style.gs` | Colors the tabs and writes the totals boxes (run `styleSheets` by hand) |
+| `assets/` | `shot-*.webp` (real app screens, compressed), `app-icon.png`, the crawler clip (MP4, animated WebP fallback, poster). Older images in the folder are no longer on the page |
+| `stamp.py` | Sets each `?v=` to its file's hash and copies `CONTACT_EMAIL` into the pages. Run after changing any asset, `app.js` or `site.js` |
+| `test/` | `form_test.js`, `buttons_test.js`, `clip_test.js` (the page, in headless browsers) and `code_gs_test.js` (Code.gs against a fake Sheet and a fake Stripe). See Tests |
 
-## Founding subscription: what Brock does (the code is ready)
+## Settings in app.js and site.js
 
-**Stripe**
-1. Product catalog > Add product: "Crawler founding member", **$5, recurring monthly**.
-2. Settings > Public details: add the Terms URL (`.../terms.html`) and privacy URL.
-3. Payment Links > New, using that product. Turn on **Require customers to accept your terms of service** (the auto-renew consent at checkout). Turn on Stripe Tax if you use it.
-4. Done: `FOUNDING_LINK` in `app.js` is the live "Web Crawler: Founding Member" link (email only, Stripe Tax on).
-5. Done: the customer portal is on (cancel at end of period) and its login link is `MANAGE_LINK` in `app.js`, the footer and the Terms. This is the one-click online cancel the page promises.
-6. Settings > Emails: turn on receipts for successful payments.
+| Constant | Now | What it does |
+|---|---|---|
+| `ENDPOINT` | the Apps Script `/exec` URL | Where sign-ups and counts go. Public by design: the page posts to it |
+| `APP_URL` | `"PASTE_APP_URL"` (TODO) | The hosted app. Once it is a real `https://` address, "Open the app" links there and the waitlist turns into "Not ready to start?" |
+| `STRIPE_LINK_5` | the live $5 a month Payment Link | The $5 plan's button |
+| `STRIPE_LINK_15` | `""` (TODO) | The $15 plan's button, disabled until set |
+| `MANAGE_LINK` | the Stripe customer portal login | "Manage or cancel your subscription" in the plans section and the footer |
+| `PLANS` | copied from `config.js` | The plan rows. `test/form_test.js` fails if they drift from the app's config |
+| `CONTACT_EMAIL` (`site.js`) | Brock's personal Gmail (TODO) | The contact address on Terms and privacy. Switch to a business address once there's a domain, then run `stamp.py` |
 
-**Apps Script** (in the Sheet's Extensions > Apps Script; nothing here touches the live Sheet until you do it)
-1. Paste the new `apps-script/Code.gs` and `apps-script/Style.gs` over the old ones. Save.
-2. **Deploy > Manage deployments > edit (pencil) > Version: New version > Deploy.** Keep the same `/exec` URL. Without this the live form still runs the old code, which rejects sign-ups without a phone number.
-3. Project Settings > Script properties: add `MANAGE_LINK` = the customer portal link, and `TERMS_URL` = the live Terms page URL. The restricted `STRIPE_KEY` needs no change (Checkout Sessions: Read covers subscription checkouts).
-4. Run `styleSheets` once if you want the boxes redrawn (Waitlist gets a `stocks` column at K, Paid a `customer` column at L and a "Founding $5/mo" row in the Sales box). The headers update themselves on the next sign-up or sync either way.
-5. Founding welcome emails only go out once delivery is on (`setupDelivery`, already run if the Kit delivery is live).
+`?preview=1` on the address shows the page with nothing counted, nothing saved and no Stripe checkout opened (the buttons say what would happen). Use it for screenshots.
 
-What the Sheet does not track: monthly renewals and cancellations (they are not Checkout Sessions). See them in Stripe > Subscriptions. Still to set up outside this repo: the yearly renewal reminder email (California), and a 30-day email before any price change.
+## What GitHub Pages serves
 
-## Setup (about 15 minutes, once)
+Pages publishes the files in this repo (it renders `README.md` as a page and serves `apps-script/Code.gs`, `apps-script/Style.gs` and `test/` as they are), and the repo itself is public, so anyone can read them. None of them holds a secret: the Stripe key, the GitHub token and the download links live only in the Apps Script project's Script properties, and the `ENDPOINT` URL is public anyway because the page posts to it. Keep it that way: never paste a key into a file here.
 
-### 1. The Google Sheet (where sign-ups land)
+The stray folder `undefined/` (a 1170x2532 screenshot a test once saved by mistake) was moved out of the repo on 2026-11-29 to `~/_to_delete/2026-11-29/crawler-waitlist/undefined/top-phone.png`. Nothing was deleted.
 
-1. Create a new Google Sheet, for example "Crawler waitlist".
-2. Open **Extensions > Apps Script**, delete what's there, and paste in all of `apps-script/Code.gs`. Save.
-3. Click **Deploy > New deployment**. Pick type **Web app**.
-   - Execute as: **Me**.
-   - Who has access: **Anyone**.
+## The Sheet
 
-   Click Deploy and allow access when Google asks.
-4. Copy the **Web app URL** (it ends in `/exec`). In `app.js`, set `const ENDPOINT = "<that URL>";`.
+**Waitlist**: one row per email. first_seen, last_seen, phone, email, tier, source, sms_email_consent, consent_text, timezone, times_submitted, stocks. The page sends tier "waitlist", saved as `free`; older tiers from the earlier pages still save as before. A repeat sign-up updates the same row (matched by email only) and never changes a phone that is already there. A phone is added only to a row without one, and the consent text changes only when it covers the phone on the row. Cells that start with `= + - @` are saved as text.
 
-Two tabs:
-- **Waitlist**: first_seen, last_seen, phone, email, tier (free / started $100 checkout / paid), source, sms_email_consent, consent_text, page, timezone, times_submitted.
-- **Paid**: paid_at, name, email, phone, amount, currency, stripe_session, payment_link, delivered. Only Stripe writes here (via `syncPaid`), so nobody can add themselves without paying. Mark `delivered` yourself after you email the crawler.
+**Visits**: counts only, one row per day and source (`?src=`). No phone, email, IP, cookie or device id is ever sent.
 
-Keep the Sheet private (don't share it); it holds phone numbers.
+| Column | Counted when |
+|---|---|
+| visits | the page loads |
+| saw_tour | no longer on the page (old rows only) |
+| saw_crawler | the crawler clip's frame has been on screen for 3 seconds. Before 2026-11-29 this undercounted: the page watched the clip element, which is swapped out when the clip loads |
+| reached_form | a plan card or the waitlist form has been at least half on screen for 0.6 seconds |
+| joined_free | the waitlist form was sent |
+| started_checkout | a paid plan's button was tapped (the Stripe checkout opened) |
 
-### 2. Stripe (the old $50 one-time kit; not on the page now, see "Founding subscription" above)
+**Paid**: only what Stripe confirms, pulled every 10 minutes by `syncPaid`. The page never writes here.
 
-1. In Stripe, go to **Product catalog > Add product**: "Web Crawler: Founding Access", $50, one-time.
-2. Go to **Payment Links > New**, using that product.
-   - Turn on **Collect customers' phone numbers**.
-   - Under After payment, set a confirmation message that repeats the ship-by date.
-3. Copy the link (`https://buy.stripe.com/...`). In `app.js`, set `const STRIPE_LINK = "<link>";`.
-4. In `app.js`, `const DELIVERY = "within 24 hours";` is the delivery promise shown on the page. Change it only if you can keep the new promise.
+- One-time sales (the old $50 Crawler Kit and $249 Investor Edition): one row per paid Checkout Session, as before.
+- Subscriptions ($5/mo, $15/mo): one row per subscription, keyed by its `sub_` id in `stripe_session` (G). `paid_at` (A) is the start date, `amount` (E) the price per month, `product` (J) the plan. Three columns at the end, updated in place on every sync:
+  - `status` (M): active, past_due, canceled, trialing, unpaid, paused. Subscriptions that never got paid (incomplete) are left out.
+  - `renews_or_ends` (N): the next renewal date, or the end date once it is cancelled.
+  - `cancels_at_period_end` (O): `no`, `yes` (cancelled, runs to the end of the month paid for) or `ended`.
+- Name and email come from the subscription's checkout, or from the Stripe customer record if it has no checkout (needs Customers: Read). A row Stripe gives no email for says `NEEDS YOU` in `delivered`.
+- Rows an older sync wrote for $5 checkouts ("Founding $5/mo", keyed by the `cs_` checkout id) turn into the subscription's row on the first sync. No duplicates.
+- Each new active subscription gets one welcome email (plan, price, renewal terms, the cancel link, the Terms, and the app link once `APP_URL` is set in Script properties). Past-due or cancelled ones get none.
+- The Sales box moved from `M1:O11` to `Q1:S19` to make room. `syncPaid` moves it the first time it runs. If `M1:O11` holds anything other than the old box, it leaves the cells alone, adds subscriptions the old way (one row per checkout, no status) and ends with an error that says so.
 
-To fill the Paid tab:
-1. Stripe > Developers > API keys > **Create restricted key**. Name it "Crawler sheet". Set **Checkout Sessions: Read**, everything else None. Create it.
-2. In the Apps Script project: **Project Settings > Script properties > Add**: `STRIPE_KEY` = that `rk_...` key. Save. The key lives only there, never in this repo.
-3. In the editor, pick `setup` and click **Run** (allow access if asked). It makes both tabs and checks Stripe every 10 minutes.
+### The Stripe key
 
-Test mode and live mode have separate links and keys. When you go live, swap both.
+`STRIPE_KEY` in Script properties is a restricted, read-only key. It needs:
 
-### 3. Put it online (free, GitHub Pages)
+| Permission | Why |
+|---|---|
+| Checkout Sessions: Read | one-time sales, and the name and email for each subscription (already set) |
+| Subscriptions: Read | plan, status, renewal and end dates. **New.** Without it, subscriptions are still added the old way (no status) and `syncPaid` ends with an error naming this permission |
+| Customers: Read | optional: name and email for a subscription that did not start at a Payment Link |
 
-1. Create a new **public** GitHub repo, e.g. `crawler`. Keep it separate from the vault and the site repos.
-2. Push this folder to it. Then go to **Settings > Pages**, set **Deploy from branch**, pick `main` and `/ (root)`.
-3. The page is live at `https://<your-username>.github.io/crawler/`. Put that link in your TikTok bio, ideally with `?src=tiktok` on the end so the Sheet's `source` column shows where sign-ups came from.
+Everything else: None. Code.gs only ever makes GET calls to Stripe.
 
-You can point a custom domain at it later.
+### Deploying the new Code.gs (the main chat or Brock does this; nothing here touches the live Sheet until then)
+
+1. In Stripe, edit the restricted key: add **Subscriptions: Read** (and Customers: Read if you want it).
+2. In the Sheet: Extensions > Apps Script. Paste `apps-script/Code.gs` and `apps-script/Style.gs` over the old ones. Save.
+3. Run `syncPaidDryRun` and read View > Logs. It lists the rows it would add, the cells it would update, the box move, the emails it would send and the PAID_SINCE change, with emails and names masked, and writes nothing.
+4. Deploy > Manage deployments > edit (pencil) > Version: New version > Deploy. Keep the same `/exec` URL.
+5. Run `syncPaid` once (or wait 10 minutes for the trigger). Then run `styleSheets` once so the table styling covers A:O.
+6. Script properties: `MANAGE_LINK` (the portal link), `TERMS_URL` (the live Terms page) and, once hosted, `APP_URL`.
+
+## Before launch
+
+Each of these is something the page or the emails already promise, or a setting the page depends on:
+
+- [ ] `APP_URL` in `app.js` (and in Script properties for the welcome email) once the app is hosted. Until then the Free path is the waitlist.
+- [ ] Sign-in in the app with the email someone paid with, so a paid plan turns on (the FAQ and the welcome email say this).
+- [ ] Plan limits (stocks, Crawler reads, ranges, export) enforced by the server, not only in the browser.
+- [ ] "New stocks are added every week": keep adding them. Today only Nvidia (NVDA) has What changed and the full timeline.
+- [ ] The launch email to the waitlist and to anyone who subscribed before the app opened ("we'll email you the link the day it opens").
+- [ ] `STRIPE_LINK_15` once the $15 Payment Link exists.
+- [ ] On both Payment Links: **Require customers to accept your terms of service** (the auto-renewal consent at checkout).
+- [ ] The yearly renewal reminder email and the 30-day email before any price change (the Terms promise both).
+- [ ] Alerts are shown as "coming soon". Build them before the page says otherwise.
+- [ ] "Run the Crawler yourself" needs the reader hosted.
+- [ ] `CONTACT_EMAIL`: switch to a business address once there's a domain.
+- [ ] A lawyer reads `terms.html` and names the governing-law state.
+- [ ] The new Code.gs deployed (above) and one real sign-up checked in the Sheet.
+
+## Setting up from scratch
+
+1. **Sheet**: create a Google Sheet. Extensions > Apps Script, paste `Code.gs` and `Style.gs`. Deploy > New deployment > Web app, Execute as: Me, Who has access: Anyone. Put the `/exec` URL in `ENDPOINT`.
+2. **Stripe key**: Developers > API keys > Create restricted key with the permissions above. Add it as `STRIPE_KEY` in Project Settings > Script properties (never in this repo). Run `setup` once: it makes the tabs and the 10-minute `syncPaid` trigger. Run `setupDelivery` once to turn emails on.
+3. **Pages**: push to the public repo, Settings > Pages > Deploy from branch `main`, `/ (root)`. Put the link in the TikTok bio with `?src=tiktok`.
+
+Test mode and live mode have separate links and keys. Keep the Sheet private: it holds emails and phone numbers.
 
 ## Sending texts and emails later
 
-Export the Sheet (File > Download > CSV) and import it into a texting tool (e.g. SimpleTexting, Twilio) and an email tool (e.g. Mailchimp, Beehiiv).
+Export the Sheet (File > Download > CSV) into a texting tool and an email tool. Stay inside what the consent covers: texts and emails about the Crawler, up to 4 a month each. Honor STOP right away. Every email needs an unsubscribe link and a mailing address. Marketing texts from a 10-digit number need A2P 10DLC registration.
 
-- **US texting:** marketing texts from a regular 10-digit number need A2P 10DLC registration, which the texting tool walks you through.
-- **What the consent covers:** texts and emails about the web crawler, up to 4 a month. Stay inside that.
-- **Opt-outs:** honor STOP right away.
-- **Every email:** needs an unsubscribe link and a mailing address.
+## Tests
 
-## Before you launch
-
-- [ ] `ENDPOINT`, the **live** `FOUNDING_LINK` and `MANAGE_LINK` set in `app.js`; live `STRIPE_KEY`, `MANAGE_LINK` and `TERMS_URL` in Script properties; Code.gs redeployed as a new version.
-- [ ] A lawyer has read `terms.html` (and the governing-law state is named).
-- [ ] Test rows deleted from the Waitlist tab.
-- [ ] Contact email set in `privacy.html`.
-- [ ] One real test sign-up on your phone shows up in the Sheet.
-- [ ] One test payment in Stripe test mode, then switch the link to live mode.
-- [ ] The generic crawler is built and ready to email, so every buyer gets it within the `DELIVERY` promise.
-
-## Test
+Serve the folder, then run the page tests (each starts a headless browser; run them one at a time):
 
 ```bash
 cd ~/crawler-waitlist && python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
 ```bash
-cd ~/crawler-waitlist && node test/form_test.js && node test/clip_test.js
+cd ~/crawler-waitlist && node test/form_test.js && node test/buttons_test.js && node test/clip_test.js
 ```
 
-Why the clips are images on iPhone: in-app browsers (TikTok, Instagram) on iPhone throw any playing video into the full-screen player, and closing it reopens it. An `<img>` whose source is the MP4 plays like a GIF in WebKit instead, with nothing to tap.
+```bash
+cd ~/crawler-waitlist && node test/code_gs_test.js
+```
+
+- `form_test.js`: at 375 px, 390 px and desktop: the first screen, captions that cite pages, plans that match `config.js`, text at 16 px or more, taps at 44 px or more, no sideways scroll, the waitlist form (email only, phone needs the texts box, the exact consent text, the honeypot), copy rules, Terms and privacy.
+- `buttons_test.js`: every link and button on the page goes where it should, as shipped and with `APP_URL` and `STRIPE_LINK_15` set to test values.
+- `clip_test.js`: the clip on iPhone (never a video player) and Android (inline video, WebP fallback).
+- `code_gs_test.js`: no browser. Runs Code.gs and Style.gs against a fake Sheet and a fake Stripe: the dry run, the subscription rows, the box move, a key without Subscriptions: Read, the welcome emails and the sign-up rules.
+
+The page tests stub Google and Stripe and swap a test endpoint into `app.js`, so they never count a visit, save a sign-up or open a checkout on the live services.
+
+Why the clip is an image on iPhone: in-app browsers (TikTok, Instagram) on iPhone throw any playing video into the full-screen player, and closing it reopens it. An `<img>` whose source is the MP4 plays like a GIF in WebKit instead, with nothing to tap.

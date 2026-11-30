@@ -1,152 +1,179 @@
-// End-to-end check of the founding-member page in Chromium, with the sign-up endpoint and Stripe stubbed.
-//   python3 -m http.server 8765 --bind 127.0.0.1 (in the waitlist folder), then: node test/form_test.js
-const { chromium } = (() => { try { return require('playwright'); } catch (e) {
-  return require(process.env.HOME + '/.npm/_npx/86170c4cd1c5da32/node_modules/playwright'); } })();
-const BASE = process.env.BASE || 'http://127.0.0.1:8765/';
-const EP = 'https://script.google.com/macros/s/TEST/exec', STRIPE = 'https://buy.stripe.com/test_123', FOUNDING = 'https://buy.stripe.com/test_founding';
-const PORTAL = 'https://billing.stripe.com/p/login/test_portal';
-const RENEW = '$5/month, renews monthly until you cancel. Cancel anytime online in one click.';
-let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-const noSide = p => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+// End-to-end check of the landing page in Chromium at phone (375 and 390 px) and desktop (1280 px) widths: the first
+// screen, sizes and tap targets, the plans against the app's own config.js, the waitlist form, the page counts, and the
+// Terms and privacy pages. Google and Stripe are stubbed (test/stubs.js): nothing reaches the live Sheet or Stripe.
+//   python3 -m http.server 8765 --bind 127.0.0.1 (in this folder), then: node test/form_test.js
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const {pw, BASE, ROOT, SHIPPED, setup, ok, done} = require('./stubs');
 
-async function setup(b, vp, swap) {
-  const ctx = await b.newContext({viewport: vp});
-  const posts = [], evs = [], errs = [], hits = [];
-  await ctx.route(BASE + 'app.js*', async r => { const res = await r.fetch(); let t = await res.text();
-    t = t.replace(/const ENDPOINT = "[^"]*";/, `const ENDPOINT = "${EP}";`).replace(/const STRIPE_LINK = "[^"]*";/, `const STRIPE_LINK = "${STRIPE}";`);
-    if (swap) t = swap(t);
-    r.fulfill({response: res, body: t}); });
-  await ctx.route(EP, r => { const d = Object.fromEntries(new URLSearchParams(r.request().postData())); (d.ev ? evs : posts).push(d); r.fulfill({status: 200, body: '{"ok":true}'}); });
-  await ctx.route('https://buy.stripe.com/**', r => { hits.push(r.request().url()); r.fulfill({status: 200, contentType: 'text/html', body: '<h1>stripe stub</h1>'}); });
-  const p = await ctx.newPage();
-  p.on('pageerror', e => errs.push(String(e)));
-  p.on('console', m => { if (m.type() === 'error' && !/fonts.g/.test(m.text())) errs.push('console: ' + m.text()); });
-  return {ctx, p, posts, evs, errs, hits};
+// The app's plans: run ~/bmg-capital-site/desk/watch/config.js in a sandbox and write out its rows for each plan.
+function appPlans() {
+  const f = process.env.APP_CONFIG || path.join(process.env.HOME, 'bmg-capital-site/desk/watch/config.js');
+  if (!fs.existsSync(f)) return null;
+  const win = {addEventListener() {}, dispatchEvent() {}};
+  vm.runInNewContext(fs.readFileSync(f, 'utf8'), {window: win, document: {addEventListener() {}}, location: {search: '', pathname: '/', hash: ''},
+    localStorage: {getItem: () => null, setItem() {}}, URLSearchParams, URL, history: {replaceState() {}}, CustomEvent: function () {}});
+  const C = win.CRAWLER;
+  return C.ORDER.map(id => ({id, name: C.PLANS[id].name, price: C.PLANS[id].price, rows: C.ROWS.map(([k, fn]) => [k, fn(C.PLANS[id])])}));
 }
+const noSide = p => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+const VIEWS = [{name: 'phone-375', viewport: {width: 375, height: 812}, isMobile: true, hasTouch: true, deviceScaleFactor: 2},
+  {name: 'phone-390', viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true, deviceScaleFactor: 2},
+  {name: 'desktop-1280', viewport: {width: 1280, height: 860}}];
 
 (async () => {
-  const b = await chromium.launch();
-  // the shipped settings: Brock's real $5/mo Payment Link and customer portal link
-  const shipped = await (await fetch(BASE + 'app.js')).text();
-  ok(/const FOUNDING_LINK = "https:\/\/buy\.stripe\.com\/[A-Za-z0-9_]+";/.test(shipped) && /const MANAGE_LINK = "https:\/\/billing\.stripe\.com\/p\/login\/[A-Za-z0-9_]+";/.test(shipped), 'app.js ships a real founding Payment Link and portal link');
-  const terms = await (await fetch(BASE + 'terms.html')).text();
-  ok(terms.includes(shipped.match(/const MANAGE_LINK = "([^"]+)"/)[1]) && terms.includes('Manage or cancel your subscription') && terms.includes('you keep access through the month you paid for'), 'Terms link the same portal and say access lasts through the paid month');
-  // the first pass runs with both links blanked, to check the "not live yet" path still works if a link is ever removed
-  const blank = t => t.replace(/const FOUNDING_LINK = "[^"]*";/, 'const FOUNDING_LINK = "PASTE_HERE";').replace(/const MANAGE_LINK = "[^"]*";/, 'const MANAGE_LINK = "PASTE_HERE";');
-  for (const vp of [{width: 375, height: 812, name: 'phone'}, {width: 1280, height: 860, name: 'desktop'}]) {
-    const {ctx, p, posts, evs, errs, hits} = await setup(b, vp, blank);
+  const app = appPlans();
+  if (!app) console.log('NOTE ~/bmg-capital-site/desk/watch/config.js not found: plan rows checked against the page copy only');
+  // small images: every screen on the page is a compressed WebP or PNG under 100 KB (the clip is separate and lazy)
+  const big = ['shot-hero.webp', 'shot-what-changed.webp', 'shot-timeline.webp', 'shot-receipt.webp', 'app-icon.png'].filter(f => fs.statSync(path.join(ROOT, 'assets', f)).size > 100 * 1024);
+  ok(!big.length, 'page screens are each under 100 KB ' + JSON.stringify(big));
+
+  const b = await pw.chromium.launch();
+  for (const v of VIEWS) {
+    const {name} = v, {p, ctx, posts, evs, errs, google} = await setup(b, v);
     await p.goto(BASE + 'index.html?src=tiktok');
-    ok(await noSide(p), `${vp.name}: no sideways scroll`);
+    await p.waitForTimeout(400);
+
+    // ---- the first screen: one headline, one line, one button, a real screen ----
+    ok(await p.textContent('h1') === 'See what changed in your stocks.', `${name}: headline`);
+    ok(/reads each company's SEC filings for you/.test(await p.textContent('.lede')), `${name}: one line under it`);
+    ok(await p.locator('.hero .btn').count() === 1, `${name}: one button in the hero`);
+    const fold = await p.evaluate(() => ['hero-h', 'hero-go'].map(id => Math.round(document.getElementById(id).getBoundingClientRect().bottom)));
+    ok(fold.every(y => y > 0 && y < v.viewport.height), `${name}: headline and button on the first screen ${JSON.stringify(fold)}`);
+    ok(await p.$eval('.hero img', i => i.complete && i.naturalWidth === 680 && i.getAttribute('loading') !== 'lazy'), `${name}: hero screen loads first (not lazy)`);
+    if (v.isMobile) ok(await p.evaluate(() => document.querySelector('.hero img').getBoundingClientRect().top < innerHeight), `${name}: the phone screen starts on the first screen`);
+    ok(await noSide(p), `${name}: no sideways scroll at the top`);
+
+    // ---- every screen cites its filing and page ----
+    const caps = await p.$$eval('figure figcaption', fs => fs.map(f => f.textContent));
+    ok(caps.length === 4 && /p\. 41/.test(caps[0]) && /p\. 1\b/.test(caps[0]) && /p\. 9/.test(caps[0]) && /10 pins \(6 of them insider sales\) are filings/.test(caps[0]) && /p\. 41/.test(caps[1]) && /Form 4, Table I/.test(caps[2]) && /Table I, p\. 1/.test(caps[3]), `${name}: each screen's caption cites its filings and pages`);
+    ok(/Nvidia \(NVDA\) has What changed and the full timeline/.test(await p.textContent('#coverage')) && /New stocks are added every week/.test(await p.textContent('#coverage')), `${name}: coverage said plainly (NVDA today, more every week)`);
+
+    // ---- images: sized, lazy below the hero ----
+    const imgs = await p.$$eval('main img', is => is.map(i => ({src: i.getAttribute('src').split('?')[0], lazy: i.getAttribute('loading'), w: +i.getAttribute('width'), h: +i.getAttribute('height'), hero: !!i.closest('.hero')})));
+    ok(imgs.length >= 5 && imgs.every(i => (i.hero ? i.lazy !== 'lazy' : i.lazy === 'lazy') && i.w > 0 && i.h > 0), `${name}: images below the hero lazy-load, all sized ${JSON.stringify(imgs.map(i => i.src + ':' + i.lazy))}`);
+
+    // ---- the plans, row for row the same as the app ----
+    const plans = await p.$$eval('#plan-cards .plan', cs => cs.map(c => ({id: c.id.replace('plan-', ''), name: c.querySelector('.pname').textContent, price: c.querySelector('.price b').textContent,
+      rows: [...c.querySelectorAll('.rows li')].map(li => [li.querySelector('.k').textContent, li.querySelector('.v').textContent])})));
+    ok(plans.map(x => x.id + ' ' + x.name + ' ' + x.price).join(' | ') === 'free Free $0 | p5 $5 plan $5 | p15 $15 plan $15', `${name}: three plans, Free, $5, $15`);
+    const strip = r => r.map(([k, val]) => [k, val.replace(/ \(coming soon\)$/, '')]);
+    if (app) ok(JSON.stringify(plans.map(x => ({id: x.id, name: x.name, price: x.price, rows: strip(x.rows)}))) === JSON.stringify(app), `${name}: plan rows match the app's config.js`);
+    const alerts = plans.map(x => (x.rows.find(r => r[0] === 'Alerts') || [])[1]);
+    ok(alerts[0] === 'None' && /\(coming soon\)$/.test(alerts[1]) && /\(coming soon\)$/.test(alerts[2]), `${name}: alerts marked coming soon ${JSON.stringify(alerts)}`);
+    ok(await p.getAttribute('#plan-p5-go', 'href') === SHIPPED.STRIPE_LINK_5 && /renews monthly until you cancel/.test(await p.textContent('#plan-p5 .renew')), `${name}: $5 button goes to the $5 Stripe link, renewal terms under it`);
+    ok(await p.$eval('#plan-p15-go', x => x.tagName === 'BUTTON' && x.disabled && !x.getAttribute('href')) && /opens soon/i.test(await p.textContent('#plan-p15')), `${name}: $15 button disabled until its link is set`);
+    ok(await p.getAttribute('#plan-free-go', 'href') === '#waitlist', `${name}: Free goes to the waitlist until the app is hosted`);
+
+    // ---- sizes: body text 16px+, nothing under 14px, tap targets 44px+ ----
+    await p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
+    await p.fill('#phone', '3125550188');   // shows the texts box too
+    const small = await p.evaluate(() => {
+      const out = [], vis = el => { const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
+      const BODY = '.lede, .sub, .feat p:not(.num), .example, .extras li > div > span, .step p:not(.tip), .pline, .rows .v, .faq summary, .faq .a p, label, .check, input:not([type=checkbox]), .btn, footer .na, .cov';
+      document.querySelectorAll(BODY).forEach(el => { if (!el.closest('.hp') && vis(el) && parseFloat(getComputedStyle(el).fontSize) < 16) out.push('body under 16px: ' + el.tagName + '.' + el.className + ' "' + el.textContent.trim().slice(0, 24) + '"'); });
+      const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      while (w.nextNode()) { const n = w.currentNode, el = n.parentElement; if (!n.textContent.trim() || !el || el.closest('svg, noscript, script, style, .hp') || !vis(el)) continue;
+        const f = parseFloat(getComputedStyle(el).fontSize); if (f < 14) out.push(`under 14px (${f}): ${el.tagName}.${el.className} "${n.textContent.trim().slice(0, 24)}"`); }
+      return out;
+    });
+    ok(!small.length, `${name}: body text 16px or more, nothing under 14px ${JSON.stringify(small.slice(0, 6))}`);
+    const tiny = await p.evaluate(() => {
+      const out = [];
+      document.querySelectorAll('a, button, summary, input, select, textarea').forEach(el => {
+        if (el.closest('.hp')) return;
+        const r = el.getBoundingClientRect(), cs = getComputedStyle(el); if (!r.width || !r.height || cs.visibility === 'hidden') return;
+        if (el.tagName === 'A' && cs.display === 'inline') return;          // a link inside a sentence (WCAG 2.5.8 inline exception)
+        let h = r.height, w = r.width;
+        if (el.type === 'checkbox') { const l = el.closest('label').getBoundingClientRect(); h = l.height; w = l.width; }   // the whole label is the target
+        if (h < 44 || w < 44) out.push(`${el.tagName}#${el.id}.${el.className} ${Math.round(w)}x${Math.round(h)}`);
+      });
+      return out;
+    });
+    ok(!tiny.length, `${name}: tap targets 44px or more ${JSON.stringify(tiny)}`);
+    await p.goto(BASE + 'index.html?src=tiktok');
+
+    // ---- scroll the whole page: lazy images load, still no sideways scroll; the pinned button on phones ----
+    if (v.isMobile) ok(await p.$eval('#cta', c => c.classList.contains('off')), `${name}: pinned "See plans" hidden on the first screen`);
+    await p.evaluate(() => scrollTo(0, document.getElementById('how').offsetTop + 300)); await p.waitForTimeout(500);
+    if (v.isMobile) ok(!(await p.$eval('#cta', c => c.classList.contains('off'))) && await p.getAttribute('#cta', 'href') === '#plans', `${name}: pinned "See plans" shows once the hero button is gone`);
+    const H = await p.evaluate(() => document.documentElement.scrollHeight);
+    for (let y = 0; y < H; y += 600) { await p.evaluate(y => scrollTo(0, y), y); await p.waitForTimeout(60); }
+    await p.waitForTimeout(500);
+    ok(await noSide(p), `${name}: no sideways scroll anywhere down the page`);
+    ok(await p.$$eval('main img.clip, .feat img, .hero img', is => is.every(i => i.complete && i.naturalWidth > 0)), `${name}: every screen loaded after scrolling`);
+    await p.evaluate(() => document.getElementById('plan-cards').scrollIntoView()); await p.waitForTimeout(900);
+    if (v.isMobile) ok(await p.$eval('#cta', c => c.classList.contains('off')), `${name}: pinned button gets out of the way at the plans`);
+    ok(evs.some(e => e.ev === 'form'), `${name}: "reached the form" counted once the plans were on screen`);
+
+    // ---- copy rules ----
     const text = await p.evaluate(() => document.body.innerText);
+    ok(!/\u2014/.test(text), `${name}: no em dashes`);
+    ok(!/McDonald|Costco|Amazon|\bGATX\b|\bORCL\b|\bCOIN\b|\bTRN\b/.test(text), `${name}: no excluded or held names`);
+    ok(!/\b(you should (buy|sell)|buy now|sell now|strong buy|price target of|undervalued|overvalued|top pick|guaranteed)\b/i.test(text), `${name}: no buy or sell calls`);
+    ok(/Not investment advice\. Facts from SEC filings, with the page\./.test(text) && /18\+ only/.test(text) && /Brock's own app/.test(text), `${name}: footer says not advice, 18+, and that it's Brock's own app`);
+    ok(!/weekly email|push alert|\$50\b|\$249|Investor Edition|Crawler Kit/i.test(text), `${name}: nothing promised that isn't built, no old products`);
+    ok(/What is an SEC filing\?/.test(text) && /What is a Form 4\?/.test(text) && /Is this investment advice\?/.test(text) && /Can I cancel anytime\?/.test(text) && /What happens after I pay\?/.test(text), `${name}: FAQ has the five questions`);
 
-    // the offer and the required words
-    ok(/Every week: what changed in your stocks' SEC filings, with the page\./.test(await p.textContent('h1')) && /See why your stock moved, with the receipts\./.test(await p.textContent('.lede')), `${vp.name}: What changed is the headline, why it moved is the second line`);
-    ok(/Every week: what changed/.test(await p.textContent('.plan.sub .pline')) && /Follow the Money, free/.test(await p.textContent('.plan.free')), `${vp.name}: founding card leads with What changed, Follow the Money in the free tier`);
-    ok(/Not investment advice\. Facts from SEC filings, with the page\./.test(text), `${vp.name}: not-advice line on the page`);
-    ok(/18\+ only/.test(text) && /I'm 18 or older/.test(text), `${vp.name}: 18+ shown`);
-    ok(await p.isVisible('.plan.sub') && /\$5/.test(await p.textContent('.plan.sub .price')) && /Price locked/i.test(await p.textContent('.plan.sub')) && /the app when it opens/i.test(await p.textContent('.plan.sub')), `${vp.name}: founding card at $5 a month, price locked, app when it opens`);
-    ok((await p.textContent('.plan.sub .renew')).includes(RENEW) && await p.isVisible('.plan.sub .renew a[href="terms.html"]'), `${vp.name}: renewal terms and Terms link under the plan button`);
-    ok(!/\$50|\$249|\$10 a month|Crawler Kit|Investor Edition|final sale|all sales are final/i.test(text), `${vp.name}: old kit, brief and final-sale wording gone`);
-    ok(!/congress/i.test(text), `${vp.name}: no Congress trades promised`);
-    ok(!/McDonald|Costco|Amazon|\bGATX\b|\bORCL\b|\bCOIN\b|\bTRN\b/.test(text), `${vp.name}: no excluded or held names`);
-    ok(/cancel anytime/i.test(await p.textContent('footer .policy')) && /no partial refunds/i.test(await p.textContent('footer .policy')) && await p.isVisible('footer a[href="terms.html#contact"]'), `${vp.name}: footer subscription policy`);
-    ok(await p.isHidden('#manage'), `${vp.name}: manage link hidden until the portal link is set`);
-    const rows = await p.$$eval('.vs tbody tr', trs => trs.map(tr => [...tr.children].map(c => c.textContent.trim()).join('|')));
-    ok(rows.join(';') === 'What changed, every week|–|✓;Follow the Money|Last 3 months|All time;Stocks you follow|2|Unlimited;Crawler reads a month|3|100;Weekly digest|✓|✓;Push alerts|–|✓;Promises|–|✓;Export for your AI|–|✓', `${vp.name}: Free vs Paid table ${JSON.stringify(rows)}`);
-    // the app screens load
-    await p.locator('#app').scrollIntoViewIfNeeded();
-    await p.waitForFunction(() => [...document.querySelectorAll('#app img')].every(i => i.complete), null, {timeout: 10000}).catch(() => {});
-    ok(await p.$$eval('#app img', is => is.length === 4 && is.every(i => i.complete && i.naturalWidth === 600)), `${vp.name}: four app screens loaded`);
-    const shown = () => p.$$eval('#app .shot', s => s.filter(x => x.offsetParent).map(x => x.className.split(' ')[1]).join());
-    if (vp.width < 640) {
-      ok(await shown() === 'p,p' && await p.$eval('#app .shot.p', s => s.getBoundingClientRect().width) > 330, `${vp.name}: one screen at a time, full width, Paid first`);
-      await p.click('#app .pair:first-child .seg button.f');
-      ok(await shown() === 'f,p', `${vp.name}: the Free switch shows the Free screen`);
-    } else ok(await shown() === 'f,p,f,p', `${vp.name}: Free and Paid side by side`);
-
-    // the form: founding is the default, with the renewal terms right above the button
-    ok(await p.isChecked('input[value=sub]') && /Save my founding spot · \$5\/mo/.test(await p.textContent('#go')), `${vp.name}: founding picked by default, placeholder button`);
-    ok(await p.isVisible('#terms-sub') && (await p.textContent('#terms-sub')).includes(RENEW) && await p.isVisible('#terms-sub a[href="terms.html"]'), `${vp.name}: renewal terms next to the subscribe button`);
-    ok(/auto-renewal/.test(await p.textContent('#age-text')), `${vp.name}: 18+ box names the auto-renewal`);
-    await p.locator('#join').screenshot({path: `test/shot-${vp.name}-founding.png`});
-
-    // bad input stays on the page and sends nothing
-    await p.fill('#email', 'nope'); await p.fill('#stocks', 'NVDA, not a ticker!'); await p.fill('#phone', '123'); await p.click('#go');
-    ok(posts.length === 0 && /valid email/.test(await p.textContent('#email-hint')) && /tickers/.test(await p.textContent('#stocks-hint')) && /10-digit/.test(await p.textContent('#phone-hint')), `${vp.name}: bad email, tickers and phone blocked`);
-    await p.fill('#email', 'Sub.Scriber@Example.com'); await p.fill('#stocks', ''); await p.fill('#phone', '');
-    await p.check('#age'); await p.check('#consent'); await p.click('#go');
-    ok(posts.length === 0 && /at least one stock/.test(await p.textContent('#stocks-hint')), `${vp.name}: founding needs a stock`);
-    await p.fill('#stocks', 'nvda, $aapl msft brk.b'); await p.uncheck('#age'); await p.click('#go');
-    ok(posts.length === 0 && /18\+/.test(await p.textContent('#formerr')), `${vp.name}: 18+ box required`);
-
-    // founding, before the Stripe link is pasted: the spot is saved, nobody goes to checkout, nobody is charged
-    await p.check('#age'); const url0 = p.url(); await p.click('#go'); await p.waitForTimeout(800);
-    const f = posts[0] || {};
-    ok(f.tier === 'founding_sub_interest' && f.email === 'sub.scriber@example.com' && f.phone === '' && f.stocks === 'NVDA AAPL MSFT BRK.B' && f.age === '18+' && f.source === 'tiktok', `${vp.name}: founding interest row ${JSON.stringify({tier: f.tier, phone: f.phone, stocks: f.stocks})}`);
-    ok((f.consent_text || '').includes(RENEW) && /STOP/.test(f.consent_text), `${vp.name}: the renewal terms they agreed to are saved with the row`);
-    ok(hits.length === 0 && p.url() === url0, `${vp.name}: placeholder link opens no checkout`);
-    ok(await p.isVisible('#done') && /founding spot is saved/.test(await p.textContent('#done-h')) && /not been charged/.test(await p.textContent('#done-p')), `${vp.name}: "spot saved, not charged" shown`);
-
-    // the free waitlist card: stocks optional, phone formatted, no renewal terms
+    // ---- the waitlist form ----
     await p.goto(BASE + 'index.html?src=tiktok');
-    await p.click('.plan.free .pbtn'); await p.waitForTimeout(700);
-    ok(await p.isChecked('input[value=waitlist]') && await p.textContent('#go') === 'Join the waitlist' && !(await p.isVisible('#terms-sub')) && !/auto-renewal/.test(await p.textContent('#age-text')), `${vp.name}: waitlist card picks the free plan, no renewal terms`);
-    await p.fill('#email', 'free@example.com'); await p.fill('#phone', '3125550188');
-    ok(await p.inputValue('#phone') === '(312) 555-0188', `${vp.name}: phone formats as typed`);
-    await p.check('#age');
-    await p.check('input[value=sub]');
-    ok(!(await p.isChecked('#age')), `${vp.name}: switching to the subscription unticks the 18+ box (renewal consent is its own tick)`);
-    await p.check('input[value=waitlist]'); await p.check('#age'); await p.click('#go');
-    ok(posts.length === 1 && /emails/.test(await p.textContent('#formerr')), `${vp.name}: email consent required`);
-    await p.check('#consent'); await p.click('#go'); await p.waitForTimeout(500);
-    const w = posts[1] || {};
-    ok(w.tier === 'waitlist' && w.phone === '+13125550188' && w.email === 'free@example.com' && w.stocks === '' && !/renews/.test(w.consent_text), `${vp.name}: waitlist row ${JSON.stringify({tier: w.tier, phone: w.phone})}`);
-    ok(await p.isVisible('#done') && /on the list/.test(await p.textContent('#done-h')), `${vp.name}: thank-you shown`);
+    await p.fill('#email', 'nope'); await p.click('#go');
+    ok(posts.length === 0 && /valid email/.test(await p.textContent('#email-hint')), `${name}: bad email blocked`);
+    await p.fill('#email', 'Free.Person@Example.com'); await p.click('#go');
+    ok(posts.length === 0 && /18 or older/.test(await p.textContent('#formerr')), `${name}: the 18+ / Terms / email box is required`);
+    await p.click('#more summary'); await p.fill('#stocks', 'NVDA, not a ticker!'); await p.fill('#phone', '123'); await p.check('#agree'); await p.click('#go');
+    ok(posts.length === 0 && /tickers/.test(await p.textContent('#stocks-hint')) && /10-digit/.test(await p.textContent('#phone-hint')), `${name}: bad tickers and phone blocked`);
+    await p.fill('#stocks', ''); await p.fill('#phone', '');
+    ok(await p.isHidden('#sms-row'), `${name}: no texts box without a phone`);
+    await p.click('#go'); await p.waitForTimeout(500);
+    const a = posts[0] || {};
+    ok(a.tier === 'waitlist' && a.email === 'free.person@example.com' && a.phone === '' && a.stocks === '' && a.consent === 'yes' && a.age === '18+' && a.source === 'tiktok', `${name}: email-only sign-up saved ${JSON.stringify({tier: a.tier, phone: a.phone, src: a.source})}`);
+    ok(/^I'm 18 or older, I agree to the Terms, and BMG Capital can email me about the Crawler/.test(a.consent_text || '') && !/\|/.test(a.consent_text), `${name}: the box they ticked is saved word for word`);
+    ok(await p.isVisible('#done') && /on the list/.test(await p.textContent('#done-h')) && /day the app opens/.test(await p.textContent('#done-p')), `${name}: thank-you shown`);
 
-    // a bot that fills the hidden field is not saved
-    await p.goto(BASE + 'index.html'); await p.evaluate(() => document.getElementById('company').value = 'spam');
-    await p.fill('#email', 'bot@example.com'); await p.fill('#stocks', 'NVDA'); await p.check('#age'); await p.check('#consent'); await p.click('#go'); await p.waitForTimeout(300);
-    ok(posts.length === 2, `${vp.name}: honeypot not saved`);
+    await p.goto(BASE + 'index.html?src=tiktok');
+    await p.fill('#email', 'texts@example.com'); await p.click('#more summary'); await p.fill('#stocks', 'nvda, $aapl brk.b'); await p.fill('#phone', '3125550188');
+    ok(await p.inputValue('#phone') === '(312) 555-0188' && await p.isVisible('#sms-row'), `${name}: phone formats as typed and the texts box appears`);
+    await p.check('#agree'); await p.click('#go');
+    ok(posts.length === 1 && /texts/.test(await p.textContent('#formerr')), `${name}: a phone needs the texts box ticked`);
+    await p.check('#sms'); await p.click('#go'); await p.waitForTimeout(500);
+    const t = posts[1] || {};
+    ok(t.phone === '+13125550188' && t.stocks === 'NVDA AAPL BRK.B' && / \| Text me at this number/.test(t.consent_text || '') && /STOP/.test(t.consent_text), `${name}: phone, stocks and the texts consent saved ${JSON.stringify({phone: t.phone, stocks: t.stocks})}`);
 
-    ok(await p.evaluate(() => !/—/.test(document.body.innerText)), `${vp.name}: no em dashes in page copy`);
-    const names = evs.map(e => e.ev);
-    ok(names.includes('visit') && names.includes('join') && names.includes('checkout'), `${vp.name}: page counts sent ${JSON.stringify(names)}`);
-    ok(evs.every(e => Object.keys(e).sort().join() === 'ev,source'), `${vp.name}: counts carry only the event and source`);
-    ok(errs.length === 0, `${vp.name}: page errors ${JSON.stringify(errs)}`);
+    await p.goto(BASE + 'index.html');
+    await p.evaluate(() => { document.getElementById('company').value = 'spam'; });
+    await p.fill('#email', 'bot@example.com'); await p.check('#agree'); await p.click('#go'); await p.waitForTimeout(300);
+    ok(posts.length === 2 && await p.isVisible('#done'), `${name}: a bot that fills the hidden field is not saved`);
+
+    // ---- the counts: names and the source only, nothing to the live Sheet ----
+    const names = [...new Set(evs.map(e => e.ev))];
+    ok(['visit', 'form', 'join'].every(n => names.includes(n)), `${name}: page counts sent ${JSON.stringify(names)}`);
+    ok(evs.every(e => Object.keys(e).sort().join() === 'ev,source'), `${name}: counts carry only the event and the source`);
+    ok(!google.length, `${name}: nothing sent to the live Sheet ${JSON.stringify(google)}`);
+    ok(!errs.length, `${name}: no page errors ${JSON.stringify(errs)}`);
     await ctx.close();
 
-    // once the real links are pasted: founding opens Stripe, the manage link shows, and the old STRIPE_LINK logic still works
-    const L = await setup(b, vp, t => t.replace(/const FOUNDING_LINK = "[^"]*";/, `const FOUNDING_LINK = "${FOUNDING}";`).replace(/const MANAGE_LINK = "[^"]*";/, `const MANAGE_LINK = "${PORTAL}";`));
-    await L.p.goto(BASE + 'index.html?src=tiktok');
-    ok(/Continue to payment · \$5\/mo/.test(await L.p.textContent('#go')), `${vp.name}: live link shows the payment button`);
-    ok(await L.p.isVisible('#manage') && await L.p.getAttribute('#manage', 'href') === PORTAL, `${vp.name}: "Manage or cancel" links to the Stripe portal`);
-    await L.p.fill('#email', 'paid@example.com'); await L.p.fill('#stocks', 'NVDA'); await L.p.check('#age'); await L.p.check('#consent');
-    await L.p.click('#go'); await L.p.waitForTimeout(800);
-    ok((L.posts[0] || {}).tier === 'founding_sub_checkout_started' && L.hits[0] === FOUNDING && L.evs.some(e => e.ev === 'checkout'), `${vp.name}: founding saves the row, then opens Stripe with nothing in the address: ${L.hits[0]}`);
-    await L.p.goto(BASE + 'index.html');
-    await L.p.evaluate(() => { const l = document.createElement('label'); l.className = 'opt'; l.innerHTML = '<input type="radio" name="tier" value="founding"><div><b>Kit</b></div>'; document.querySelector('.opts').append(l); });
-    await L.p.check('input[value=founding]');
-    ok(/Continue to payment · \$50/.test(await L.p.textContent('#go')), `${vp.name}: old STRIPE_LINK plan still draws its button`);
-    await L.p.fill('#email', 'kit@example.com'); await L.p.fill('#stocks', 'AAPL'); await L.p.check('#age'); await L.p.check('#consent');
-    await L.p.click('#go'); await L.p.waitForTimeout(800);
-    ok((L.posts[1] || {}).tier === 'founding_checkout_started' && L.hits[1] === STRIPE, `${vp.name}: old STRIPE_LINK plan still saves and opens its checkout`);
-    ok(L.errs.length === 0, `${vp.name}: page errors with live links ${JSON.stringify(L.errs)}`);
-    await L.ctx.close();
-
-    // Terms and privacy
-    const c3 = await b.newContext({viewport: vp}), q = await c3.newPage(); const qerr = []; q.on('pageerror', e => qerr.push(String(e)));
-    await q.goto(BASE + 'index.html?preview=1');   // the page exactly as shipped (preview: never writes or opens Stripe)
-    ok(/Continue to payment · \$5\/mo/.test(await q.textContent('#go')) && await q.isVisible('#manage') && await q.textContent('#manage') === 'Manage or cancel your subscription', `${vp.name}: shipped page shows the payment button and the manage link`);
-    await q.goto(BASE + 'terms.html');
+    // ---- Terms and privacy ----
+    const c = await b.newContext(v), q = await c.newPage(), qerr = [];
+    q.on('pageerror', e => qerr.push(String(e))); q.on('console', m => { if (m.type() === 'error' && !/fonts\.g/.test(m.text())) qerr.push(m.text()); });
+    await q.goto(BASE + 'terms.html'); await q.waitForTimeout(200);
     const tt = await q.evaluate(() => document.body.innerText);
-    ok(await noSide(q) && /^Draft, to be reviewed by a lawyer before launch\./m.test(tt) && tt.includes(RENEW) && /18 or older/.test(tt) && /not read yet/.test(tt) && /United States/.test(tt) && /30 days/.test(tt) && /partial refunds/i.test(tt) && /impersonal/.test(tt), `${vp.name}: terms page complete, no sideways scroll`);
-    ok(await q.evaluate(() => ['service', 'advice', 'billing', 'age', 'use', 'accuracy', 'liability', 'law', 'contact'].every(id => document.getElementById(id))), `${vp.name}: terms sections`);
-    await q.goto(BASE + 'privacy.html');
+    ok(await noSide(q) && /^Draft, to be reviewed by a lawyer before launch\./m.test(tt) && /\$5 a month/.test(tt) && /\$15 a month/.test(tt) && /renews monthly until you cancel/.test(tt)
+      && /Cancel anytime online in one click/.test(tt) && /you keep access through the month you paid for/.test(tt) && /18 or older/.test(tt) && /not read yet/i.test(tt)
+      && /coming soon/.test(tt) && /United States/.test(tt) && /30 days/.test(tt) && /partial refunds/i.test(tt) && /impersonal/.test(tt), `${name}: Terms cover the three plans, renewal, cancel, 18+, coming soon`);
+    ok(!/weekly email|\u2014/.test(tt), `${name}: Terms: no weekly email, no em dashes`);
+    ok(await q.evaluate(() => ['service', 'advice', 'billing', 'age', 'use', 'accuracy', 'liability', 'law', 'contact'].every(id => document.getElementById(id))), `${name}: Terms sections`);
+    const mail = 'mailto:' + SHIPPED.CONTACT_EMAIL;
+    ok(await q.getAttribute('a[data-contact-email]', 'href') === mail && await q.textContent('a[data-contact-email]') === SHIPPED.CONTACT_EMAIL && (await q.$$('a[href^="mailto:"]')).length === 1, `${name}: Terms contact comes from CONTACT_EMAIL in site.js`);
+    ok(await q.$$eval('a[href*="billing.stripe.com"]', as => as.map(a => a.href)).then(h => h.length && h.every(x => x === SHIPPED.MANAGE_LINK)), `${name}: Terms link the same portal as the page`);
+    await q.goto(BASE + 'privacy.html'); await q.waitForTimeout(200);
     const pt = await q.evaluate(() => document.body.innerText);
-    ok(await noSide(q) && /Stripe customer ID/.test(pt) && /card details stay with Stripe/i.test(pt) && /never sell/i.test(pt) && /unsubscribe/i.test(pt) && /Deleting your data/.test(pt) && /watchlist/i.test(pt) && /phone number, only if you give one/i.test(pt), `${vp.name}: privacy notice covers the subscription`);
-    ok(!/Crawler Kit|Investor Edition|GitHub/.test(pt) && qerr.length === 0, `${vp.name}: privacy has no kit leftovers, no errors`);
-    await c3.close();
+    ok(await noSide(q) && /Stripe customer ID/.test(pt) && /card details stay with Stripe/i.test(pt) && /never sell/i.test(pt) && /unsubscribe/i.test(pt) && /Deleting your data/.test(pt)
+      && /watchlist/i.test(pt) && /phone number, only if you give one/i.test(pt) && /\$5 or \$15/.test(pt) && /saved in your browser on your device/.test(pt), `${name}: privacy covers sign-ups, plans and the app`);
+    ok(!/weekly email|Crawler Kit|Investor Edition|GitHub|\u2014/.test(pt), `${name}: privacy: no weekly email or kit leftovers, no em dashes`);
+    ok(await q.getAttribute('a[data-contact-email]', 'href') === mail, `${name}: privacy contact comes from CONTACT_EMAIL in site.js`);
+    ok(!qerr.length, `${name}: Terms and privacy load with no errors ${JSON.stringify(qerr)}`);
+    await c.close();
   }
   await b.close();
-  console.log(fails ? `${fails} FAILED` : 'ALL PASS'); process.exit(fails ? 1 : 0);
+  done();
 })();
