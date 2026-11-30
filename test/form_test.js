@@ -24,7 +24,7 @@ const VIEWS = [{name: 'phone-375', viewport: {width: 375, height: 812}, isMobile
   const app = appPlans();
   if (!app) console.log('NOTE ~/bmg-capital-site/desk/watch/config.js not found: plan rows checked against the page copy only');
   // small images: every screen on the page is a compressed WebP or PNG under 100 KB (the clip is separate and lazy)
-  const big = ['shot-hero.webp', 'shot-what-changed.webp', 'shot-timeline.webp', 'shot-receipt.webp', 'app-icon.png'].filter(f => fs.statSync(path.join(ROOT, 'assets', f)).size > 100 * 1024);
+  const big = ['shot-home.webp', 'shot-what-changed.webp', 'shot-timeline.webp', 'shot-receipt.webp', 'app-icon.png'].filter(f => fs.statSync(path.join(ROOT, 'assets', f)).size > 100 * 1024);
   ok(!big.length, 'page screens are each under 100 KB ' + JSON.stringify(big));
 
   const b = await pw.chromium.launch();
@@ -45,7 +45,7 @@ const VIEWS = [{name: 'phone-375', viewport: {width: 375, height: 812}, isMobile
 
     // ---- every screen cites its filing and page ----
     const caps = await p.$$eval('figure figcaption', fs => fs.map(f => f.textContent));
-    ok(caps.length === 4 && /p\. 41/.test(caps[0]) && /p\. 1\b/.test(caps[0]) && /p\. 9/.test(caps[0]) && /10 pins \(6 of them insider sales\) are filings/.test(caps[0]) && /p\. 41/.test(caps[1]) && /Form 4, Table I/.test(caps[2]) && /Table I, p\. 1/.test(caps[3]), `${name}: each screen's caption cites its filings and pages`);
+    ok(caps.length === 4 && /p\. 41/.test(caps[0]) && /p\. 23/.test(caps[0]) && /7 items \(5 changes, 2 with no change\)/.test(caps[0]) && /p\. 41/.test(caps[1]) && /Form 4, Table I/.test(caps[2]) && /Table I, p\. 1/.test(caps[3]), `${name}: each screen's caption cites its filings and pages`);
     ok(/Nvidia \(NVDA\) has What changed and the full timeline/.test(await p.textContent('#coverage')) && /New stocks are added every week/.test(await p.textContent('#coverage')), `${name}: coverage said plainly (NVDA today, more every week)`);
 
     // ---- images: sized, lazy below the hero ----
@@ -61,7 +61,8 @@ const VIEWS = [{name: 'phone-375', viewport: {width: 375, height: 812}, isMobile
     const alerts = plans.map(x => (x.rows.find(r => r[0] === 'Alerts') || [])[1]);
     ok(alerts[0] === 'None' && /\(coming soon\)$/.test(alerts[1]) && /\(coming soon\)$/.test(alerts[2]), `${name}: alerts marked coming soon ${JSON.stringify(alerts)}`);
     ok(await p.getAttribute('#plan-p5-go', 'href') === SHIPPED.STRIPE_LINK_5 && /renews monthly until you cancel/.test(await p.textContent('#plan-p5 .renew')), `${name}: $5 button goes to the $5 Stripe link, renewal terms under it`);
-    ok(await p.$eval('#plan-p15-go', x => x.tagName === 'BUTTON' && x.disabled && !x.getAttribute('href')) && /opens soon/i.test(await p.textContent('#plan-p15')), `${name}: $15 button disabled until its link is set`);
+    ok(await p.getAttribute('#plan-p15-go', 'href') === SHIPPED.STRIPE_LINK_15 && /^\$15 a month, renews monthly until you cancel/.test(await p.textContent('#plan-p15 .renew')), `${name}: $15 button goes to the $15 Stripe link, renewal terms under it`);
+    ok(/The app opens soon: we'll email you the link the day it does\.$/.test(await p.textContent('#plan-p5 .renew')) && /The app opens soon: we'll email you the link the day it does\.$/.test(await p.textContent('#plan-p15 .renew')), `${name}: until the app is hosted, both paid plans say the app link comes by email`);
     ok(await p.getAttribute('#plan-free-go', 'href') === '#waitlist', `${name}: Free goes to the waitlist until the app is hosted`);
 
     // ---- sizes: body text 16px+, nothing under 14px, tap targets 44px+ ----

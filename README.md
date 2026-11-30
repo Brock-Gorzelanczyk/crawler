@@ -1,12 +1,12 @@
 # The Crawler: landing page
 
-The TikTok bio landing page, live at `https://brock-gorzelanczyk.github.io/crawler/`. A beginner should get it in five seconds: "See what changed in your stocks.", one button, and a real screen from the app with the filing page under every number.
+The TikTok bio landing page, live at `https://brock-gorzelanczyk.github.io/crawler/`. A beginner should get it in five seconds: "See what changed in your stocks.", one button, and a real screen from the app (the Home screen, layout A "by feature", on the $5 plan) with the filing page under every number.
 
 Three plans, the same rows as the app (`~/bmg-capital-site/desk/watch/config.js`):
 
 - **Free**: "Open the app". Until the app is hosted (`APP_URL` is still the placeholder), every "Open the app" button reads "Join the free waitlist" and goes to the waitlist form instead.
 - **$5 a month** (founding price): straight to the Stripe Payment Link, no form first. Until the app is hosted, the card says the app opens soon and the welcome email says the same.
-- **$15 a month**: the button reads "Opens soon" and is disabled until `STRIPE_LINK_15` is set.
+- **$15 a month**: straight to the Stripe Payment Link "Web Crawler: Pro". Until the app is hosted, its card says the same as the $5 card.
 
 People not ready to pay leave an email (phone and stocks optional) on the waitlist. Every sign-up goes into the Google Sheet "Crawler waitlist". The Sheet's Paid tab lists only what Stripe confirms.
 
@@ -29,9 +29,9 @@ People not ready to pay leave an email (phone and stocks optional) on the waitli
 | `ENDPOINT` | the Apps Script `/exec` URL | Where sign-ups and counts go. Public by design: the page posts to it |
 | `APP_URL` | `"PASTE_APP_URL"` (TODO) | The hosted app. Once it is a real `https://` address, "Open the app" links there and the waitlist turns into "Not ready to start?" |
 | `STRIPE_LINK_5` | the live $5 a month Payment Link | The $5 plan's button |
-| `STRIPE_LINK_15` | `""` (TODO) | The $15 plan's button, disabled until set |
+| `STRIPE_LINK_15` | the live $15 a month Payment Link | The $15 plan's button. If it is ever not a `buy.stripe.com` link, the button says "Opens soon" and is disabled |
 | `MANAGE_LINK` | the Stripe customer portal login | "Manage or cancel your subscription" in the plans section and the footer |
-| `PLANS` | copied from `config.js` | The plan rows. `test/form_test.js` fails if they drift from the app's config |
+| `PLANS` | copied from `config.js` | The plan rows, as Brock confirmed them on 2026-11-29. `test/form_test.js` fails if they drift from the app's config. The page adds "(coming soon)" to Alerts until alerts are built |
 | `CONTACT_EMAIL` (`site.js`) | Brock's personal Gmail (TODO) | The contact address on Terms and privacy. Switch to a business address once there's a domain, then run `stamp.py` |
 
 `?preview=1` on the address shows the page with nothing counted, nothing saved and no Stripe checkout opened (the buttons say what would happen). Use it for screenshots.
@@ -99,10 +99,9 @@ Each of these is something the page or the emails already promise, or a setting 
 - [ ] Plan limits (stocks, Crawler reads, ranges, export) enforced by the server, not only in the browser.
 - [ ] "New stocks are added every week": keep adding them. Today only Nvidia (NVDA) has What changed and the full timeline.
 - [ ] The launch email to the waitlist and to anyone who subscribed before the app opened ("we'll email you the link the day it opens").
-- [ ] `STRIPE_LINK_15` once the $15 Payment Link exists.
 - [ ] On both Payment Links: **Require customers to accept your terms of service** (the auto-renewal consent at checkout).
 - [ ] The yearly renewal reminder email and the 30-day email before any price change (the Terms promise both).
-- [ ] Alerts are shown as "coming soon". Build them before the page says otherwise.
+- [ ] **Alerts: build before launch.** Both paid plans list them (filing alerts on $5, insider-trade alerts too on $15), marked "coming soon" on the page. Drop the `SOON` suffix in `app.js` once they work.
 - [ ] "Run the Crawler yourself" needs the reader hosted.
 - [ ] `CONTACT_EMAIL`: switch to a business address once there's a domain.
 - [ ] A lawyer reads `terms.html` and names the governing-law state.
@@ -137,7 +136,7 @@ cd ~/crawler-waitlist && node test/code_gs_test.js
 ```
 
 - `form_test.js`: at 375 px, 390 px and desktop: the first screen, captions that cite pages, plans that match `config.js`, text at 16 px or more, taps at 44 px or more, no sideways scroll, the waitlist form (email only, phone needs the texts box, the exact consent text, the honeypot), copy rules, Terms and privacy.
-- `buttons_test.js`: every link and button on the page goes where it should, as shipped and with `APP_URL` and `STRIPE_LINK_15` set to test values.
+- `buttons_test.js`: every link and button on the page goes where it should: as shipped (both Payment Links, stubbed), with `APP_URL` set to a test value, and with `STRIPE_LINK_15` emptied (the $15 button must fall back to "Opens soon").
 - `clip_test.js`: the clip on iPhone (never a video player) and Android (inline video, WebP fallback).
 - `code_gs_test.js`: no browser. Runs Code.gs and Style.gs against a fake Sheet and a fake Stripe: the dry run, the subscription rows, the box move, a key without Subscriptions: Read, the welcome emails and the sign-up rules.
 

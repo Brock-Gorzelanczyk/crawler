@@ -9,9 +9,9 @@ const ENDPOINT = "https://script.google.com/macros/s/AKfycbxHdsnal13aemM0TY9q9-X
 const APP_URL = "PASTE_APP_URL";
 // The $5 a month plan (founding price): the live Stripe Payment Link "Web Crawler: Founding Member".
 const STRIPE_LINK_5 = "https://buy.stripe.com/5kQeVd1cAbFOaNB7ARfMA03";
-// TODO: the $15 a month Payment Link (comes from the main chat). Until this is a buy.stripe.com link the $15 button
-// is disabled and says "Opens soon".
-const STRIPE_LINK_15 = "";
+// The $15 a month plan: the live Stripe Payment Link "Web Crawler: Pro". If this is ever not a buy.stripe.com link,
+// the $15 button is disabled and says "Opens soon".
+const STRIPE_LINK_15 = "https://buy.stripe.com/7sY6oHg7udNW2h57ARfMA04";
 // Manage or cancel: the Stripe customer portal login. Cancelling there takes effect at the end of the month paid for.
 // If it is not a billing.stripe.com/p/login link, every "Manage or cancel" link on the page stays hidden.
 const MANAGE_LINK = "https://billing.stripe.com/p/login/4gMbJ17AYaBK8Ft8EVfMA00";
