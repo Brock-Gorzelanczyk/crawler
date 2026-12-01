@@ -25,7 +25,7 @@ const APP_LIVE = isAppUrl(APP_URL);
 // Change a plan there and here together: test/form_test.js fails when the page and the app disagree.
 const PLANS = {
   free: {name: "Free",     price: "$0",  per: "",       stocks: 1,        changes: "latest", ranges: ["1M", "3M"], tradePrices: false, pins: 3,
-         alerts: "filings", reads: 10,  export: false},
+         alerts: "filings", reads: 5,   export: false},
   p5:   {name: "$5 plan",  price: "$5",  per: "/month", stocks: 10,       changes: "full",   ranges: "all",        tradePrices: true,  pins: Infinity,
          alerts: "filings", reads: 25,  export: true},
   p15:  {name: "$15 plan", price: "$15", per: "/month", stocks: Infinity, changes: "full",   ranges: "all",        tradePrices: true,  pins: Infinity,
