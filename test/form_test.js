@@ -7,7 +7,7 @@ const {pw, BASE, ROOT, SHIPPED, setup, ok, done} = require('./stubs');
 
 // The app's plans: run ~/bmg-capital-site/desk/watch/config.js in a sandbox and write out its rows for each plan.
 function appPlans() {
-  const f = process.env.APP_CONFIG || path.join(process.env.HOME, 'bmg-capital-site/desk/watch/config.js');
+  const f = process.env.APP_CONFIG || path.join(process.env.HOME, 'crawler-app/app/config.js');
   if (!fs.existsSync(f)) return null;
   const win = {addEventListener() {}, dispatchEvent() {}};
   vm.runInNewContext(fs.readFileSync(f, 'utf8'), {window: win, document: {addEventListener() {}}, location: {search: '', pathname: '/', hash: ''},

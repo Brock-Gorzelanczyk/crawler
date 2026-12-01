@@ -21,15 +21,15 @@ const isPortalLink = s => /^https:\/\/billing\.stripe\.com\/p\/login\/[A-Za-z0-9
 const isAppUrl = s => /^https:\/\/[A-Za-z0-9.-]+\.[A-Za-z]{2,}(\/[^\s"'<>]*)?$/.test(s);
 const APP_LIVE = isAppUrl(APP_URL);
 
-// ---- The plans. Copied from the app, ~/bmg-capital-site/desk/watch/config.js (PLANS and ROWS), on 2026-11-29.
+// ---- The plans. Copied from the app, ~/crawler-app/app/config.js (PLANS and ROWS); reads set 2026-12-01.
 // Change a plan there and here together: test/form_test.js fails when the page and the app disagree.
 const PLANS = {
   free: {name: "Free",     price: "$0",  per: "",       stocks: 1,        changes: "latest", ranges: ["1M", "3M"], tradePrices: false, pins: 3,
-         alerts: "filings", reads: 3,   export: false},
+         alerts: "filings", reads: 10,  export: false},
   p5:   {name: "$5 plan",  price: "$5",  per: "/month", stocks: 10,       changes: "full",   ranges: "all",        tradePrices: true,  pins: Infinity,
          alerts: "filings", reads: 25,  export: true},
   p15:  {name: "$15 plan", price: "$15", per: "/month", stocks: Infinity, changes: "full",   ranges: "all",        tradePrices: true,  pins: Infinity,
-         alerts: "instant", reads: 100, export: true}
+         alerts: "instant", reads: 50,  export: true}
 };
 const ORDER = ["free", "p5", "p15"];
 // The app's rows, word for word. The one change: alerts aren't built yet, so that row says "(coming soon)".
