@@ -179,7 +179,7 @@ const iso = t => new Date(t * 1000).toISOString().slice(0, 10);
   const welcomes = w.mails.filter(m => /^Welcome to the Crawler/.test(m.subject));
   ok(welcomes.length === 2 && welcomes.some(m => m.to === 'ann@example.com' && /your \$5 a month plan/.test(m.subject)) && welcomes.some(m => m.to === 'dana@example.com' && /\$15 a month/.test(m.subject)), 'sync: welcome emails to the two new active subscribers ' + JSON.stringify(w.mails.map(m => m.to + ': ' + m.subject)));
   const a = welcomes.find(m => m.to === 'ann@example.com').body, d = welcomes.find(m => m.to === 'dana@example.com').body;
-  ok(/\$5 a month, renews monthly until you cancel/.test(a) && /founding price: it stays \$5 a month/.test(a) && a.includes(PROPS.MANAGE_LINK) && a.includes(PROPS.TERMS_URL) && /app opens soon/.test(a) && /Not investment advice/.test(a) && !/weekly email/i.test(a), 'sync: the $5 welcome has the price, renewal, founding price, cancel link, terms, no weekly email');
+  ok(/\$5 a month, renews monthly until you cancel/.test(a) && /founding price: it stays \$5 a month/.test(a) && a.includes(PROPS.MANAGE_LINK) && a.includes(PROPS.TERMS_URL) && a.includes('https://crawlerapp.up.railway.app/app') && !/app opens soon/.test(a) && /Not investment advice/.test(a) && !/weekly email/i.test(a), 'sync: the $5 welcome has the price, renewal, founding price, cancel link, terms, app link, no weekly email');
   ok(/\$15 a month, renews monthly/.test(d) && !/founding/.test(d), 'sync: the $15 welcome has no founding line');
   ok(/^welcome emailed/.test(byKey(sh, 'sub_5')[8]) && /^welcome emailed/.test(byKey(sh, 'sub_dash')[8]), 'sync: welcomed rows say so in delivered');
   const wl = w.sheets.Waitlist;
