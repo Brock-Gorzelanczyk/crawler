@@ -158,7 +158,7 @@ const VIEWS = [{name: 'phone-375', viewport: {width: 375, height: 812}, isMobile
     q.on('pageerror', e => qerr.push(String(e))); q.on('console', m => { if (m.type() === 'error' && !/fonts\.g/.test(m.text())) qerr.push(m.text()); });
     await q.goto(BASE + 'terms.html'); await q.waitForTimeout(200);
     const tt = await q.evaluate(() => document.body.innerText);
-    ok(await noSide(q) && /^Draft, to be reviewed by a lawyer before launch\./m.test(tt) && /\$5 a month/.test(tt) && /\$15 a month/.test(tt) && /renews monthly until you cancel/.test(tt)
+    ok(await noSide(q) && !/to be reviewed by a lawyer/i.test(tt) && /\$5 a month/.test(tt) && /\$15 a month/.test(tt) && /renews monthly until you cancel/.test(tt)
       && /Cancel anytime online in one click/.test(tt) && /you keep access through the month you paid for/.test(tt) && /18 or older/.test(tt) && /not read yet/i.test(tt)
       && /coming soon/.test(tt) && /United States/.test(tt) && /30 days/.test(tt) && /partial refunds/i.test(tt) && /impersonal/.test(tt), `${name}: Terms cover the three plans, renewal, cancel, 18+, coming soon`);
     ok(!/weekly email|\u2014/.test(tt), `${name}: Terms: no weekly email, no em dashes`);
