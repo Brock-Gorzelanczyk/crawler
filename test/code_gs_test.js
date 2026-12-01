@@ -255,6 +255,75 @@ const iso = t => new Date(t * 1000).toISOString().slice(0, 10);
   ok(post({email: 'bot@example.com', company: 'spam'}).ok === true && wl().getLastRow() === 3, 'honeypot: dropped quietly');
 }
 
+// ======================= 5b. the app's phones (appRow_): only with the key, never swapping a waitlist row's number =======================
+{
+  const KEY = 'app-key-0123456789abcdef';
+  const w = world({props: Object.assign({}, PROPS, {APP_SHEET_KEY: KEY}), stripe: () => { throw new Error('no Stripe here'); }});
+  w.ctx.CacheService.getScriptCache = () => ({get: () => null, put() {}});
+  const TXT = 'Text me at this number when the Crawler app updates, including by automated means. Reply STOP to opt out.';
+  const app = o => w.ctx.doPost({parameter: Object.assign({source: 'app', tier: 'app', app_key: KEY, name: 'Pat', texts: 'yes', consent_text: TXT}, o)});
+  const page = o => w.ctx.doPost({parameter: Object.assign({consent: 'yes', consent_text: 'I agree (email)', tier: 'waitlist', source: 'tiktok'}, o)});
+  const wl = () => w.sheets.Waitlist;
+  const rowOf = e => { const r = wl().rowsWhere(4, v => String(v).replace(/^'/, '') === e); return r.length === 1 ? wl().row(r[0], 11) : r.length; };
+
+  ok(app({email: 'pat@example.com', phone: '+13125550188', app_key: 'wrong'}).ok === false && app({email: 'pat@example.com', phone: '+13125550188', app_key: ''}).ok === false && !wl(),
+    'app: without the right key nothing is written');
+  const w2 = world({props: PROPS, stripe: () => { throw new Error('none'); }});
+  ok(w2.ctx.doPost({parameter: {source: 'app', app_key: '', email: 'pat@example.com', phone: '+13125550188', texts: 'yes', consent_text: TXT}}).ok === false, 'app: refused when APP_SHEET_KEY is not set');
+  ok(app({email: 'pat@example.com', phone: '312 555 0188'}).ok === false && app({email: 'nope', phone: '+13125550188'}).ok === false && app({email: 'pat@example.com', phone: '+13125550188', consent_text: ''}).ok === false,
+    'app: a number not in E.164, a bad email or texts without consent words are refused');
+
+  ok(app({email: 'Pat@Example.com', phone: '+13125550188'}).ok === true, 'app: a new account with a phone and the tick');
+  let r = rowOf('pat@example.com');
+  ok(r[2] === "'+13125550188" && r[4] === 'app' && r[5] === 'app' && r[6] === 'texts' && r[7] === TXT, 'app: a new row with tier and source app, texts consent and its words ' + JSON.stringify(r));
+  app({email: 'pat@example.com', phone: '+16465550199'});
+  r = rowOf('pat@example.com');
+  ok(wl().getLastRow() === 2 && r[2] === "'+16465550199" && r[9] === 2, 'app: a changed number replaces the old one on the app\'s row');
+  app({email: 'pat@example.com', phone: '+13125550188', texts: 'no', consent_text: ''});
+  ok(rowOf('pat@example.com')[2] === "'+16465550199", 'app: texts off for a number the row no longer has changes nothing');
+  app({email: 'pat@example.com', phone: '+16465550199', texts: 'no', consent_text: ''});
+  r = rowOf('pat@example.com');
+  ok(r[2] === '' && r[6] === 'no' && r[7] === '', 'app: texts off clears the phone and the consent');
+  ok(app({email: 'nobody@example.com', phone: '+16465550100', texts: 'no', consent_text: ''}).ok === true && rowOf('nobody@example.com') === 0, 'app: texts off for an email with no row adds nothing');
+
+  // a waitlist row with its own phone: the app never swaps it, and texts off for that same number clears only the texts part
+  page({email: 'wl@example.com', phone: '+13125550111', consent_text: "I agree (email) | Text me at this number about the Crawler. Reply STOP to opt out."});
+  app({email: 'wl@example.com', phone: '+19995550000'});
+  r = rowOf('wl@example.com');
+  ok(r[2] === "'+13125550111" && /about the Crawler/.test(r[7]) && r[4] === 'free' && r[5] === 'tiktok', 'app: someone typing a waitlist email with another phone can\'t swap the row\'s number');
+  app({email: 'wl@example.com', phone: '+13125550111'});
+  r = rowOf('wl@example.com');
+  ok(r[7] === 'I agree (email) | ' + TXT && r[6] === 'yes', 'app: the same number again: the texts words become the app\'s, the email consent stays');
+  app({email: 'wl@example.com', phone: '+13125550111', texts: 'no', consent_text: ''});
+  r = rowOf('wl@example.com');
+  ok(r[2] === '' && r[7] === 'I agree (email)' && r[6] === 'yes', 'app: texts off on a waitlist row removes the phone and the texts words, keeps the email consent');
+  // a waitlist row with no phone gets the app's number
+  page({email: 'np@example.com'});
+  app({email: 'np@example.com', phone: '+13125550122'});
+  r = rowOf('np@example.com');
+  ok(r[2] === "'+13125550122" && r[7] === 'I agree (email) | ' + TXT && r[4] === 'free', 'app: a waitlist row with no phone gets the app\'s number and texts words, tier kept');
+}
+
+// ======================= 5c. Paid phone (D) from the Waitlist when Stripe has none =======================
+{
+  const state = {subs: true, customers: true, subsData};
+  const w = world({props: PROPS, stripe: stripeFake(state)}); const sh = oldPaidTab(w);
+  const wl = w.sheets.Waitlist;
+  wl.appendRow([w.date(Date.now()), w.date(Date.now()), "'+16465550155", 'ben@example.com', 'app', 'app', 'texts', 'Text me', '', 1, '']);
+  wl.appendRow([w.date(Date.now()), w.date(Date.now()), "'+16465550166", 'leo@example.com', 'free', 'tiktok', 'yes', 'x', '', 1, '']);
+  wl.set(2, 3, "'+16465550177");                                 // Ann: Stripe gave her phone, so the Waitlist's is not used
+  const dry = w.ctx.syncPaidDryRun();
+  ok(/row 3 phone: \(blank\) -> \*\*\*66/.test(dry) && !/6465550166/.test(dry), 'paid phone: the dry run lists the fill, the number masked');
+  w.ctx.syncPaid();
+  ok(byKey(sh, 'sub_15')[3] === "'+16465550155", 'paid phone: a new row with no Stripe phone gets the Waitlist phone for its email');
+  ok(byKey(sh, 'sub_legacy')[3] === "'+16465550166", 'paid phone: an older row with a blank phone gets it too');
+  ok(byKey(sh, 'sub_5')[3] === "'+13125550100", 'paid phone: Stripe\'s phone wins');
+  ok(byKey(sh, 'cs_kit_old')[3] === '', 'paid phone: no Waitlist phone, stays blank');
+  sh.set(sh.rowsWhere(7, v => v === 'sub_15')[0], 4, "'+10000000000");
+  w.ctx.syncPaid();
+  ok(byKey(sh, 'sub_15')[3] === "'+10000000000", 'paid phone: a phone already in D is never changed');
+}
+
 // ======================= 6. the welcome once the app is hosted =======================
 {
   const w = world({props: Object.assign({}, PROPS, {APP_URL: 'https://app.example.test/'}), stripe: () => { throw new Error('none'); }});
