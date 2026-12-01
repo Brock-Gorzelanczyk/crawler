@@ -5,6 +5,9 @@
  *              Once Stripe confirms a payment from the same email, the tier becomes "paid" (one-time) or
  *              "paid $5/mo" / "paid $15/mo" (subscriptions). The stocks column holds the tickers they want read next.
  *              The phone is optional; a repeat sign-up never changes the phone already on a row.
+ *              The app (crawler_app/phones.py) posts here too, with source "app": a phone an account saved with the
+ *              texts tick, or took away (texts off). See appRow_. Its new rows have tier and source "app" and
+ *              sms_email_consent "texts" (texts only: the app's tick says nothing about emails).
  *   Visits   : how many people the page reached, one row per day and source (?src=): visits, saw the tour clip (no
  *              longer on the page), saw the crawler clip, reached the plans or the form, joined the waitlist, tapped a
  *              paid plan (Stripe checkout opened). Counts only: no phone, email, IP, cookie or device id is ever sent or kept.
@@ -15,6 +18,8 @@
  *                with the plan in product (J), the price per month in amount (E), the start date in paid_at (A), and
  *                status (M: active, past_due, canceled, ...), renews_or_ends (N: the next renewal, or the end date once
  *                it is cancelled) and cancels_at_period_end (O: yes / no / ended). Each sync updates these in place.
+ *              phone (D): the one given at Stripe Checkout; when Stripe has none, the phone on the Waitlist row with
+ *              the same email. A phone already in D is never changed.
  *              syncPaidDryRun() logs what syncPaid would write, without writing, emailing or changing anything.
  *
  * Setup: paste into Extensions > Apps Script of the sheet. Project Settings > Script properties: add
@@ -23,6 +28,8 @@
  *   Subscriptions: Read      (plan, status, renewal and end dates; without it, subscriptions fall back to one row per
  *                             checkout with no status, and syncPaid ends with an error that names this permission)
  *   Customers: Read          (optional: name and email for a subscription that did not start at a Payment Link checkout)
+ *   APP_SHEET_KEY = a long random value; the app's SHEET_WEBHOOK_KEY on Railway holds the same one. Without it the
+ *                   app's rows are refused, so nobody else can post as the app.
  * Run setup() once. Then Deploy > New deployment > Web app, Execute as: Me, Who has access: Anyone; the /exec URL is
  * the page's ENDPOINT. After changing this file: Deploy > Manage deployments > edit > Version: New version > Deploy.
  */
@@ -114,6 +121,7 @@ function doPost(e) {
   var p = (e && e.parameter) || {};
   if (p.ev) return countEvent_(p);
   if (p.company) return out_({ok: true});                       // hidden bot field filled: drop it quietly
+  if (p.source === 'app') return appRow_(p);
   var phone = clean_(p.phone, 20), email = clean_(p.email, 254).toLowerCase();
   if ((phone && !/^\+\d{8,15}$/.test(phone)) || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || p.consent !== 'yes') return out_({ok: false});   // the phone is optional
   var stocks = clean_(p.stocks, 120).toUpperCase().replace(/[^A-Z0-9. -]/g, '').replace(/\s+/g, ' ').trim();
@@ -153,6 +161,50 @@ function doPost(e) {
   }
 }
 
+// ---- the app posts here (crawler_app/phones.py sheet_post), server side, with APP_SHEET_KEY ----
+// texts "yes": the account saved this phone with the texts tick. texts "no": it removed the phone, turned texts off or
+// deleted the account. One row per email, as for the page. A new phone replaces the row's phone only on a row the app
+// made (or a row with no phone, or the same phone), so a waitlist row's own number is never swapped by an app account
+// that typed someone else's email. Texts off clears the texts consent, and the phone, only when it is the phone sent.
+function appRow_(p) {
+  var key = PropertiesService.getScriptProperties().getProperty('APP_SHEET_KEY') || '';
+  if (key.length < 20 || String(p.app_key || '') !== key) return out_({ok: false});
+  var phone = clean_(p.phone, 20), email = clean_(p.email, 254).toLowerCase(), on = p.texts === 'yes';
+  var consent = on ? safe_(clean_(p.consent_text, 600)) : '';
+  if (!/^\+\d{8,15}$/.test(phone) || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || (on && !consent)) return out_({ok: false});
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return out_({ok: false});
+  try {
+    var sh = tab_(WAIT, WAIT_HEAD), last = lastRow_(sh);
+    head_(sh, WAIT_HEAD);
+    var now = new Date(), rows = last > 1 ? sh.getRange(2, 1, last - 1, WAIT_HEAD.length).getValues() : [], at = -1;
+    for (var i = 0; i < rows.length; i++) { if (plain_(rows[i][3]).toLowerCase() === email) { at = i; break; } }
+    // the row's consent words without any texts part (the page's and the app's texts boxes both start "Text me")
+    var noTexts = function (t) { return String(t || '').split(' | ').filter(function (x) { return x && !/^'?Text me/.test(x); }).join(' | '); };
+    if (at < 0) {
+      if (!on) return out_({ok: true});
+      if (last > MAX_ROWS) return out_({ok: false});
+      putRows_(sh, last + 1, [[now, now, safe_(phone), safe_(email), 'app', 'app', 'texts', consent, '', 1, '']]);
+      return out_({ok: true});
+    }
+    var r = rows[at], had = plain_(r[2]), fromApp = plain_(r[5]) === 'app';
+    r[1] = now;
+    if (on && (!had || had === phone || fromApp)) {
+      r[2] = safe_(phone);
+      if (fromApp) { r[6] = 'texts'; r[7] = consent; }
+      else { var rest = noTexts(r[7]); r[7] = rest ? rest + ' | ' + consent : consent; }
+      r[9] = (+r[9] || 1) + 1;
+    } else if (!on && had === phone) {
+      r[2] = '';
+      if (fromApp) { r[6] = 'no'; r[7] = ''; } else r[7] = noTexts(r[7]);
+    }
+    sh.getRange(at + 2, 1, 1, WAIT_HEAD.length).setValues([r]);
+    return out_({ok: true});
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function doGet() { return out_({ok: true}); }
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 
@@ -179,6 +231,17 @@ function isSubRow_(r) { return r[P.status] !== '' || r[P.product] === LEGACY_SUB
 function mask_(email) {
   var m = String(email || '').match(/^(.)[^@]*@(.)[^.]*(\..+)$/);
   return m ? m[1] + '***@' + m[2] + '***' + m[3] : (email ? '***' : '(none)');
+}
+function maskPhone_(p) { p = plain_(p); return p ? '***' + p.slice(-2) : '(blank)'; }
+// email -> phone from the Waitlist tab (rows with a phone), for Paid rows Stripe gave no phone
+function waitPhones_(ss) {
+  var sh = ss.getSheetByName(WAIT), out = {}, last = sh ? lastRow_(sh) : 0;
+  if (last < 2) return out;
+  sh.getRange(2, 1, last - 1, 4).getValues().forEach(function (r) {
+    var ph = plain_(r[2]), em = plain_(r[3]).toLowerCase();
+    if (ph && em && !out[em]) out[em] = ph;
+  });
+  return out;
 }
 function maskName_(n) { n = String(n || '').trim(); return n ? n[0] + '.' : '(none)'; }
 function ymd_(v) { return v instanceof Date ? Utilities.formatDate(v, 'America/New_York', 'yyyy-MM-dd') : String(v === '' || v == null ? '(blank)' : v); }
@@ -303,6 +366,7 @@ function paidSync_(dry) {
         var r = rows[at], want = {};
         want[P.key] = sub.id; want[P.product] = plan; want[P.amount] = amount; want[P.status] = sub.status; want[P.renews] = renews; want[P.cancels] = cancels;
         if (!r[P.customer] && cust) want[P.customer] = cust;
+        if (!plain_(r[P.phone]) && d.phone) want[P.phone] = safe_(clean_(d.phone, 20));
         if (!r[P.email] && d.email) { want[P.email] = safe_(clean_(d.email, 254).toLowerCase()); if (!r[P.name] && d.name) want[P.name] = safe_(clean_(d.name, 120)); }
         Object.keys(want).forEach(function (c) { if (!sameCell_(r[c], want[c])) upd.push({row: at + 2, col: +c, from: r[c], to: want[c], sub: sub.id}); });
         byKey[sub.id] = at;
@@ -310,6 +374,14 @@ function paidSync_(dry) {
       if (s && s.created > newest) newest = s.created;
     });
   }
+
+  // 2b. a Paid row with no phone gets the phone on the Waitlist row with the same email (a phone in D never changes)
+  var wlPhone = waitPhones_(ss);
+  add.forEach(function (r) { var ph = wlPhone[plain_(r[P.email]).toLowerCase()]; if (!plain_(r[P.phone]) && ph) r[P.phone] = safe_(ph); });
+  rows.forEach(function (r, i) {
+    var ph = wlPhone[plain_(r[P.email]).toLowerCase()];
+    if (!plain_(r[P.phone]) && ph && !upd.some(function (u) { return u.row === i + 2 && u.col === P.phone; })) upd.push({row: i + 2, col: P.phone, from: r[P.phone], to: safe_(ph), sub: r[P.key]});
+  });
 
   // 3. write (or, in a dry run, say what would be written)
   add.sort(function (a, b) { return a[0] - b[0]; });
@@ -321,7 +393,7 @@ function paidSync_(dry) {
     });
     log.push(upd.length ? 'Would update ' + upd.length + ' cell' + (upd.length > 1 ? 's' : '') + ':' : 'Would update no cells.');
     upd.forEach(function (u) {
-      var show = function (v) { return u.col === P.email ? mask_(plain_(v)) : u.col === P.name ? maskName_(plain_(v)) : ymd_(v); };
+      var show = function (v) { return u.col === P.email ? mask_(plain_(v)) : u.col === P.name ? maskName_(plain_(v)) : u.col === P.phone ? maskPhone_(v) : ymd_(v); };
       log.push('  row ' + u.row + ' ' + PAID_HEAD[u.col] + ': ' + show(u.from) + ' -> ' + show(u.to));
     });
   } else {
