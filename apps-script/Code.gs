@@ -477,19 +477,62 @@ function deliverPending_(dry, log, rows) {
 // ---- Subscribers: the confirmation email California's auto-renewal law asks for (the terms, the price, how to
 // cancel), sent once per new subscription. It needs MANAGE_LINK in Script properties: the Stripe customer portal login
 // link (https://billing.stripe.com/p/login/...). Without it nothing is sent and the row says NEEDS YOU.
+// The app and Terms links: Script properties APP_URL and TERMS_URL when set, else the live ones (the app opened 2026-12-01).
+var APP_URL_DEFAULT = 'https://crawlerapp.up.railway.app/app';
+var TERMS_URL_DEFAULT = 'https://brock-gorzelanczyk.github.io/crawler/terms.html';
+// What each plan includes, as the app's own config.js says it (crawler-app app/config.js PLANS); keep in step.
+var PLAN_PERKS = {
+  '$5':  ['25 Crawler reads a month', 'Up to 10 companies, every change with its page', 'A notification when your companies file'],
+  '$15': ['50 Crawler reads a month', 'Unlimited companies, every change with its page', 'Instant alerts on every insider trade']
+};
+function welcomeLinks_() {
+  var props = PropertiesService.getScriptProperties();
+  return {app: props.getProperty('APP_URL') || APP_URL_DEFAULT, terms: props.getProperty('TERMS_URL') || TERMS_URL_DEFAULT};
+}
 function welcomeEmail_(name, plan, amount, manage) {
-  var props = PropertiesService.getScriptProperties(), first = String(name || '').split(' ')[0] || 'there';
+  var first = String(name || '').split(' ')[0] || 'there', L = welcomeLinks_();
   var yearly = /\/yr$/.test(plan), money = '$' + (amount % 1 ? (+amount).toFixed(2) : String(amount)), per = yearly ? 'year' : 'month';
-  var app = props.getProperty('APP_URL');
-  return 'Hi ' + first + ',\n\nThanks for subscribing to the Crawler.\n\n' +
+  return 'Hi ' + first + ',\n\nThanks for subscribing to the Crawler. Your plan is on.\n\n' +
+    'Open the app: ' + L.app + '\nSign in with this email address. On iPhone, add it to your Home Screen from the Share menu.\n\n' +
     'Your plan: the ' + money + ' plan, ' + money + ' a ' + per + ', renews ' + (yearly ? 'yearly' : 'monthly') + ' until you cancel.' +
     (money === '$5' && !yearly ? ' That\'s the founding price: it stays $5 a month for as long as you stay subscribed.' : '') + '\n' +
     'Cancel anytime online in one click: ' + manage + '\n' +
     'If you cancel, you keep your plan through the ' + per + ' you paid for. No partial refunds. Billing problem? Just reply.\n\n' +
-    (app ? 'Open the app: ' + app + '\nSign in with this email address and your plan is on.\n\n'
-         : 'The app opens soon. We\'ll email you the link the day it opens.\n\n') +
-    'Terms: ' + (props.getProperty('TERMS_URL') || 'see the Terms link on the sign-up page') + '\n\n' +
+    'Terms: ' + L.terms + '\n\n' +
     'Not investment advice. Facts from SEC filings, with the page.\n\nBrock\nBMG Capital';
+}
+// The same email as HTML (mock-up Brock approved 2026-12-01: social/app-mockups/2026-12-01/email/welcome-email-new.html).
+// Every link is a real <a href> to the site, so Gmail opens it directly. No images: the logo is drawn in text.
+function welcomeHtml_(name, plan, amount, manage) {
+  var e = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); };
+  var first = String(name || '').split(' ')[0] || 'there', L = welcomeLinks_();
+  var yearly = /\/yr$/.test(plan), money = '$' + (amount % 1 ? (+amount).toFixed(2) : String(amount)), per = yearly ? 'year' : 'month';
+  var founding = money === '$5' && !yearly, perks = PLAN_PERKS[money] || [];
+  var F = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;";
+  var row = function (inner, pad) { return '<tr><td style="padding:' + pad + ';">' + inner + '</td></tr>'; };
+  return '<div style="margin:0;padding:24px 12px;background:#f4f4f6;' + F + 'color:#111;">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:14px;border:1px solid #e6e6ea;">' +
+    row('<span style="display:inline-block;width:12px;height:12px;border-radius:6px;background:#ff2d87;vertical-align:middle;"></span>' +
+        '<span style="font-size:20px;font-weight:700;vertical-align:middle;padding-left:8px;">Crawler</span>', '28px 32px 8px 32px') +
+    row('<div style="font-size:26px;line-height:32px;font-weight:700;">You\'re in, ' + e(first) + '.</div>' +
+        '<div style="font-size:16px;line-height:24px;color:#555;padding-top:8px;">Thanks for subscribing. Your plan is on, and it\'s waiting in the app.</div>', '16px 32px 0 32px') +
+    row('<a href="' + e(L.app) + '" style="display:inline-block;background:#111;color:#ffffff;text-decoration:none;font-size:16px;font-weight:600;padding:14px 26px;border-radius:10px;">Open the Crawler &rarr;</a>' +
+        '<div style="font-size:14px;line-height:20px;color:#777;padding-top:10px;">Sign in with this email address. On iPhone, add it to your Home Screen from the Share menu.</div>', '24px 32px 8px 32px') +
+    row('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fafafa;border:1px solid #ececf0;border-radius:12px;"><tr><td style="padding:18px 20px;">' +
+        '<div style="font-size:13px;font-weight:600;letter-spacing:0.6px;text-transform:uppercase;color:#ff2d87;">Your plan</div>' +
+        '<div style="font-size:22px;font-weight:700;padding-top:6px;">' + e(money) + ' a ' + per +
+        (founding ? ' <span style="font-size:14px;font-weight:600;color:#ff2d87;background:#ffe8f2;border-radius:6px;padding:3px 8px;">Founding price</span>' : '') + '</div>' +
+        '<div style="font-size:15px;line-height:22px;color:#555;padding-top:8px;">' +
+        (founding ? 'It stays $5 for as long as you stay subscribed. ' : '') + 'Renews ' + (yearly ? 'yearly' : 'monthly') + ' until you cancel.</div>' +
+        perks.map(function (p) { return '<div style="font-size:15px;line-height:22px;color:#222;padding-top:6px;">&#10003;&nbsp; ' + e(p) + '</div>'; }).join('') +
+        '</td></tr></table>', '20px 32px 0 32px') +
+    row('Cancel anytime in one click: <a href="' + e(manage) + '" style="color:#111;">manage your plan</a>. If you cancel, you keep it through the ' + per +
+        ' you paid for (no partial refunds). Billing question? Just reply to this email.', '22px 32px 0 32px;font-size:14px;line-height:21px;color:#666') +
+    row('Brock<br><span style="color:#888;">BMG Capital</span>', '22px 32px 28px 32px;font-size:15px;line-height:22px') +
+    row('Not investment advice. Facts from SEC filings, with the page. &middot; <a href="' + e(L.terms) + '" style="color:#999;">Terms</a>',
+        '16px 32px;border-top:1px solid #ececf0;font-size:13px;line-height:19px;color:#999') +
+    '</table></td></tr></table></div>';
 }
 function welcomeSub_(cell, r, owner) {
   var manage = PropertiesService.getScriptProperties().getProperty('MANAGE_LINK'), stamp = Utilities.formatDate(new Date(), 'America/New_York', 'yyyy-MM-dd HH:mm');
@@ -500,7 +543,7 @@ function welcomeSub_(cell, r, owner) {
     return;
   }
   var amount = +r[P.amount] || (/^\$(\d+(\.\d+)?)/.exec(plan) || [0, 0])[1];
-  MailApp.sendEmail({to: email, subject: 'Welcome to the Crawler: your ' + plan.replace('/mo', ' a month').replace('/yr', ' a year') + ' plan', body: welcomeEmail_(plain_(r[P.name]), plan, +amount, manage), name: 'Brock · BMG Capital', replyTo: owner});
+  MailApp.sendEmail({to: email, subject: 'Welcome to the Crawler: your ' + plan.replace('/mo', ' a month').replace('/yr', ' a year') + ' plan', body: welcomeEmail_(plain_(r[P.name]), plan, +amount, manage), htmlBody: welcomeHtml_(plain_(r[P.name]), plan, +amount, manage), name: 'Brock · BMG Capital', replyTo: owner});
   cell.setValue('welcome emailed ' + stamp);
 }
 
