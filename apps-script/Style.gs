@@ -124,35 +124,35 @@ function visitsBox_(sh) {
 }
 
 function paidBox_(sh) {
+  // subscriptions only (Brock 2026-12-01: the $50 Crawler Kit and $249 Investor Edition aren't sold now). The box is
+  // cleared inside Q1:S24 first, so a redraw leaves none of an older, longer box behind.
   var st = STYLE.Paid, title = 'Sales';
   if (!sh) return 'Paid: no tab';
   if (!boxFree_(sh, 'Q1:S24', title)) return 'Paid: Q1:S24 not empty, box NOT written';
+  var old = sh.getRange('Q1:S24');
+  old.breakApart(); old.clear();
   sh.getRange('Q1').setValue(title);
-  sh.getRange('Q2:R6').setValues([
-    ['One-time revenue', '=SUMIF(J2:J,"Crawler Kit",E2:E)+SUMIF(J2:J,"Investor Edition",E2:E)'],
-    ['One-time sales', '=COUNTIF(J2:J,"Crawler Kit")+COUNTIF(J2:J,"Investor Edition")'],
+  sh.getRange('Q2:R4').setValues([
     ['Active subscriptions', '=COUNTIF(M2:M,"active")'],
     ['Monthly revenue, active', '=SUMIFS(E2:E,M2:M,"active",J2:J,"*/mo")'],
     ['Deliveries that need you', '=COUNTIF(I2:I,"NEEDS YOU*")']]);
-  sh.getRange('Q8:S8').setValues([['product or plan', 'rows', 'active']]);
-  sh.getRange('Q9:S13').setValues([
-    ['Crawler Kit', '=COUNTIF(J2:J,Q9)', ''],
-    ['Investor Edition', '=COUNTIF(J2:J,Q10)', ''],
-    ['$5/mo', '=COUNTIF(J2:J,Q11)', '=COUNTIFS(J2:J,Q11,M2:M,"active")'],
-    ['$15/mo', '=COUNTIF(J2:J,Q12)', '=COUNTIFS(J2:J,Q12,M2:M,"active")'],
-    ['Founding $5/mo (older rows)', '=COUNTIF(J2:J,"Founding $5/mo")', '']]);
-  sh.getRange('Q15:R15').setValues([['subscription status', 'count']]);
-  sh.getRange('Q16:R19').setValues([
-    ['active', '=COUNTIF(M2:M,Q16)'], ['past_due', '=COUNTIF(M2:M,Q17)'], ['canceled', '=COUNTIF(M2:M,Q18)'],
-    ['other', '=COUNTA(M2:M)-R16-R17-R18']]);
-  sh.getRange('Q11:Q12').setNumberFormat('@');                      // "$5/mo" stays text
-  sh.getRange('R2').setNumberFormat('$#,##0.00'); sh.getRange('R5').setNumberFormat('$#,##0.00');
-  sh.getRange('Q2:R2').setFontWeight('bold').setFontSize(12);
-  sh.getRange('Q2:Q19').setFontWeight('bold');
-  sh.getRange('R2:S19').setHorizontalAlignment('center');
-  sh.getRange('R6').setFontColor('#c5221f').setFontWeight('bold');
-  boxStyle_(sh, st, 'Q1:S1', ['Q8:S8', 'Q15:S15'], 'Q1:S19', [210, 80, 80], 17);
-  return 'Paid: box Q1:S19 written';
+  sh.getRange('Q6:S6').setValues([['plan', 'rows', 'active']]);
+  sh.getRange('Q7:S8').setValues([
+    ['$5/mo', '=COUNTIF(J2:J,Q7)', '=COUNTIFS(J2:J,Q7,M2:M,"active")'],
+    ['$15/mo', '=COUNTIF(J2:J,Q8)', '=COUNTIFS(J2:J,Q8,M2:M,"active")']]);
+  sh.getRange('Q10:R10').setValues([['subscription status', 'count']]);
+  sh.getRange('Q11:R14').setValues([
+    ['active', '=COUNTIF(M2:M,Q11)'], ['past_due', '=COUNTIF(M2:M,Q12)'], ['canceled', '=COUNTIF(M2:M,Q13)'],
+    ['other', '=COUNTA(M2:M)-R11-R12-R13']]);
+  sh.getRange('Q7:Q8').setNumberFormat('@');                        // "$5/mo" stays text
+  sh.getRange('R2:S14').setNumberFormat('0');                      // counts (the old box had dollars in R2)
+  sh.getRange('R3').setNumberFormat('$#,##0.00');
+  sh.getRange('Q2:R3').setFontWeight('bold').setFontSize(12);
+  sh.getRange('Q2:Q14').setFontWeight('bold');
+  sh.getRange('R2:S14').setHorizontalAlignment('center');
+  sh.getRange('R4').setFontColor('#c5221f').setFontWeight('bold');
+  boxStyle_(sh, st, 'Q1:S1', ['Q6:S6', 'Q10:S10'], 'Q1:S14', [210, 80, 80], 17);
+  return 'Paid: box Q1:S14 written';
 }
 
 // read-only: where Code.gs will write the next row on each tab (lastRow_ + 1), next to what getLastRow() would say
