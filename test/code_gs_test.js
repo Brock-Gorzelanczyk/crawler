@@ -255,6 +255,22 @@ const iso = t => new Date(t * 1000).toISOString().slice(0, 10);
   ok(post({email: 'bot@example.com', company: 'spam'}).ok === true && wl().getLastRow() === 3, 'honeypot: dropped quietly');
 }
 
+// ======================= 5a. App sign-ups tab (appAccount_): every app account, one row each =======================
+{
+  const KEY = 'app-key-0123456789abcdef';
+  const w = world({props: Object.assign({}, PROPS, {APP_SHEET_KEY: KEY}), stripe: () => { throw new Error('no Stripe here'); }});
+  const acct = o => w.ctx.doPost({parameter: Object.assign({source: 'app_account', app_key: KEY, account: '7', signed_up_at: '1764600000', name: 'Pat', email: 'Pat@Example.com', how: 'password'}, o)});
+  ok(acct({app_key: 'wrong'}).ok === false && acct({app_key: ''}).ok === false && !w.sheets['App sign-ups'], 'signups: without the right key nothing is written');
+  ok(acct({account: 'x'}).ok === false && acct({how: 'magic'}).ok === false && acct({email: 'nope'}).ok === false && acct({signed_up_at: 'soon'}).ok === false, 'signups: a bad account id, way in, email or date is refused');
+  ok(acct({}).ok === true, 'signups: a free password account is added');
+  const tab = () => w.sheets['App sign-ups'];
+  let r = tab().row(2, 6);
+  ok(tab().getLastRow() === 2 && r[1] === '7' && r[2] === 'Pat' && r[3] === 'pat@example.com' && r[4] === 'password' && new Date(r[0]).getTime() === 1764600000000, 'signups: the row has the date, account, name, email and way in ' + JSON.stringify(r));
+  ok(acct({name: 'Pat B'}).ok === true && tab().getLastRow() === 2 && tab().row(2, 6)[2] === 'Pat B', 'signups: the same account again updates its row, no second row');
+  ok(acct({account: '8', email: '', name: '', how: 'passkey'}).ok === true && tab().getLastRow() === 3 && tab().row(3, 6)[3] === '(passkey, no email)', 'signups: a passkey account (no email) still gets a row');
+  ok(acct({account: '9', name: '=HYPERLINK("x")'}).ok === true && tab().row(4, 6)[2] === "'=HYPERLINK(\"x\")", 'signups: a name starting with = is stored as text');
+}
+
 // ======================= 5b. the app's phones (appRow_): only with the key, never swapping a waitlist row's number =======================
 {
   const KEY = 'app-key-0123456789abcdef';

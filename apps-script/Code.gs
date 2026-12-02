@@ -122,6 +122,7 @@ function doPost(e) {
   if (p.ev) return countEvent_(p);
   if (p.company) return out_({ok: true});                       // hidden bot field filled: drop it quietly
   if (p.source === 'app') return appRow_(p);
+  if (p.source === 'app_account') return appAccount_(p);
   var phone = clean_(p.phone, 20), email = clean_(p.email, 254).toLowerCase();
   if ((phone && !/^\+\d{8,15}$/.test(phone)) || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || p.consent !== 'yes') return out_({ok: false});   // the phone is optional
   var stocks = clean_(p.stocks, 120).toUpperCase().replace(/[^A-Z0-9. -]/g, '').replace(/\s+/g, ' ').trim();
@@ -199,6 +200,35 @@ function appRow_(p) {
       if (fromApp) { r[6] = 'no'; r[7] = ''; } else r[7] = noTexts(r[7]);
     }
     sh.getRange(at + 2, 1, 1, WAIT_HEAD.length).setValues([r]);
+    return out_({ok: true});
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ---- App sign-ups tab: every account made in the app (free included), one row per account ----
+// The app (crawler_app/signups.py) posts each new account once, server side, with APP_SHEET_KEY; it marks the account
+// sent only on {ok: true}, so a miss is sent again. A repeat post for an account already on the tab updates that row.
+var SIGNUPS = 'App sign-ups', SIGNUP_HEAD = ['signed_up_at', 'account', 'name', 'email', 'how', 'added_to_sheet'];
+function appAccount_(p) {
+  var key = PropertiesService.getScriptProperties().getProperty('APP_SHEET_KEY') || '';
+  if (key.length < 20 || String(p.app_key || '') !== key) return out_({ok: false});
+  var acct = clean_(p.account, 12), email = clean_(p.email, 254).toLowerCase(), how = clean_(p.how, 20);
+  var when = new Date(+p.signed_up_at * 1000);
+  if (!/^\d{1,12}$/.test(acct) || isNaN(when.getTime()) || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) ||
+      ['password', 'passkey', 'email code'].indexOf(how) < 0) return out_({ok: false});
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return out_({ok: false});
+  try {
+    var sh = tab_(SIGNUPS, SIGNUP_HEAD), last = lastRow_(sh);
+    head_(sh, SIGNUP_HEAD);
+    var row = [when, acct, safe_(clean_(p.name, 60)), safe_(email || '(passkey, no email)'), how, new Date()];
+    var ids = last > 1 ? sh.getRange(2, 2, last - 1, 1).getValues() : [];
+    for (var i = 0; i < ids.length; i++) {
+      if (plain_(ids[i][0]) === acct) { row[5] = sh.getRange(i + 2, 6).getValue() || row[5]; sh.getRange(i + 2, 1, 1, SIGNUP_HEAD.length).setValues([row]); return out_({ok: true}); }
+    }
+    if (last > MAX_ROWS) return out_({ok: false});
+    putRows_(sh, last + 1, [row]);
     return out_({ok: true});
   } finally {
     lock.releaseLock();
