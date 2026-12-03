@@ -11,6 +11,10 @@
  *   Visits   : how many people the page reached, one row per day and source (?src=): visits, saw the tour clip (no
  *              longer on the page), saw the crawler clip, reached the plans or the form, joined the waitlist, tapped a
  *              paid plan (Stripe checkout opened). Counts only: no phone, email, IP, cookie or device id is ever sent or kept.
+ *              Since 2026-12-02 the app counts these for its own landing page and app (crawler_app/funnel.py) and posts
+ *              them in batches with APP_SHEET_KEY (appFunnel_): visits, opened the app as a visitor (saw_tour), saw the
+ *              clip or a Crawler read, reached the plans or the sign-in form, made an account (joined_free), started a
+ *              Stripe checkout. Same rows, same columns.
  *   Paid     : only what Stripe confirms, pulled every 10 minutes (syncPaid). The page never writes here, so nobody can
  *              add themselves to Paid without paying.
  *              - One-time payments (the old $50 Crawler Kit and $249 Investor Edition): one row per paid Checkout Session.
@@ -116,6 +120,35 @@ function countEvent_(p) {
   } finally { lock.releaseLock(); }
 }
 
+// ---- the app's funnel counts (crawler_app/funnel.py), server side, with APP_SHEET_KEY: one post per day and source,
+// each event's count added since the app's last post. Same Visits rows and columns as the page's own events.
+function appFunnel_(p) {
+  var key = PropertiesService.getScriptProperties().getProperty('APP_SHEET_KEY') || '';
+  if (key.length < 20 || String(p.app_key || '') !== key) return out_({ok: false});
+  var day = String(p.day || ''), src = String(p.src || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^[a-z0-9_-]{1,20}$/.test(src)) return out_({ok: false});
+  var add = {}, any = false;
+  for (var ev in EVENTS) {
+    var n = p[ev] == null || p[ev] === '' ? 0 : +p[ev];
+    if (!(n >= 0 && n <= 100000 && n === Math.floor(n))) return out_({ok: false});
+    add[ev] = n; if (n) any = true;
+  }
+  if (!any) return out_({ok: true});
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return out_({ok: false});
+  try {
+    var sh = tab_(VISITS, VIS_HEAD), last = lastRow_(sh);
+    var from = Math.max(2, last - 400), rows = last >= 2 ? sh.getRange(from, 1, last - from + 1, 2).getDisplayValues() : [];
+    var at = -1;
+    for (var i = rows.length - 1; i >= 0; i--) { if (rows[i][0] === day && rows[i][1] === src) { at = from + i; break; } }
+    if (at < 0) { if (last > MAX_ROWS) return out_({ok: false}); at = last + 1; putRows_(sh, at, [[day, safe_(src), 0, 0, 0, 0, 0, 0]]); sh.getRange(at, 1).setNumberFormat('@').setValue(day); }
+    var cells = sh.getRange(at, 3, 1, VIS_HEAD.length - 2), vals = cells.getValues()[0];
+    for (var e2 in EVENTS) vals[EVENTS[e2] - 2] = (+vals[EVENTS[e2] - 2] || 0) + add[e2];
+    cells.setValues([vals]);
+    return out_({ok: true});
+  } finally { lock.releaseLock(); }
+}
+
 // ---- the page posts here ----
 function doPost(e) {
   var p = (e && e.parameter) || {};
@@ -123,6 +156,7 @@ function doPost(e) {
   if (p.company) return out_({ok: true});                       // hidden bot field filled: drop it quietly
   if (p.source === 'app') return appRow_(p);
   if (p.source === 'app_account') return appAccount_(p);
+  if (p.source === 'app_funnel') return appFunnel_(p);
   var phone = clean_(p.phone, 20), email = clean_(p.email, 254).toLowerCase();
   if ((phone && !/^\+\d{8,15}$/.test(phone)) || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || p.consent !== 'yes') return out_({ok: false});   // the phone is optional
   var stocks = clean_(p.stocks, 120).toUpperCase().replace(/[^A-Z0-9. -]/g, '').replace(/\s+/g, ' ').trim();
@@ -209,7 +243,28 @@ function appRow_(p) {
 // ---- App sign-ups tab: every account made in the app (free included), one row per account ----
 // The app (crawler_app/signups.py) posts each new account once, server side, with APP_SHEET_KEY; it marks the account
 // sent only on {ok: true}, so a miss is sent again. A repeat post for an account already on the tab updates that row.
-var SIGNUPS = 'App sign-ups', SIGNUP_HEAD = ['signed_up_at', 'account', 'name', 'email', 'how', 'added_to_sheet'];
+// Member health (2026-12-02), to the right of the first six columns: the app posts each account again when these change
+// and once a day. plan, stocks followed, Crawler reads finished, devices with notifications on, followed stocks with
+// alerts on, saved items, the day last active, days since sign-up, and status: set up (stocks, notifications and a
+// read), no stocks yet, no notifications, hasn't read yet, quiet 7+ days. A post without them (an older app) keeps
+// the row's health cells as they are. health_updated is when they were last posted.
+var SIGNUPS = 'App sign-ups', SIGNUP_HEAD = ['signed_up_at', 'account', 'name', 'email', 'how', 'added_to_sheet',
+  'plan', 'stocks', 'reads_used', 'notification_devices', 'alerts_on', 'saved', 'last_active', 'days_since_signup', 'status', 'health_updated'];
+var HEALTH_KEYS = ['plan', 'stocks', 'reads_used', 'devices', 'alerts_on', 'saved', 'last_active', 'days_since_signup', 'status'];
+var HEALTH_STATUS = ['set up', 'no stocks yet', 'no notifications', "hasn't read yet", 'quiet 7+ days'];
+// the health cells from a post, or null when the post has none (or any of them is off)
+function health_(p) {
+  if (p.status == null || p.status === '') return null;
+  if (HEALTH_STATUS.indexOf(String(p.status)) < 0 || ['free', 'p5', 'p15', 'owner'].indexOf(String(p.plan)) < 0) return null;
+  var out = [String(p.plan)];
+  var nums = ['stocks', 'reads_used', 'devices', 'alerts_on', 'saved'];
+  for (var i = 0; i < nums.length; i++) { var n = +p[nums[i]]; if (!(n >= 0 && n <= 1e6 && n === Math.floor(n))) return null; out.push(n); }
+  var last = String(p.last_active || '');
+  if (last && !/^\d{4}-\d{2}-\d{2}$/.test(last)) return null;
+  var days = +p.days_since_signup; if (!(days >= 0 && days <= 1e5 && days === Math.floor(days))) return null;
+  out.push(last, days, String(p.status), new Date());
+  return out;
+}
 function appAccount_(p) {
   var key = PropertiesService.getScriptProperties().getProperty('APP_SHEET_KEY') || '';
   if (key.length < 20 || String(p.app_key || '') !== key) return out_({ok: false});
@@ -217,18 +272,25 @@ function appAccount_(p) {
   var when = new Date(+p.signed_up_at * 1000);
   if (!/^\d{1,12}$/.test(acct) || isNaN(when.getTime()) || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) ||
       ['password', 'passkey', 'email code'].indexOf(how) < 0) return out_({ok: false});
+  var hl = health_(p);
+  if (!hl && p.status) return out_({ok: false});
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return out_({ok: false});
   try {
-    var sh = tab_(SIGNUPS, SIGNUP_HEAD), last = lastRow_(sh);
+    var sh = tab_(SIGNUPS, SIGNUP_HEAD), last = lastRow_(sh), W = SIGNUP_HEAD.length;
     head_(sh, SIGNUP_HEAD);
     var row = [when, acct, safe_(clean_(p.name, 60)), safe_(email || '(passkey, no email)'), how, new Date()];
     var ids = last > 1 ? sh.getRange(2, 2, last - 1, 1).getValues() : [];
     for (var i = 0; i < ids.length; i++) {
-      if (plain_(ids[i][0]) === acct) { row[5] = sh.getRange(i + 2, 6).getValue() || row[5]; sh.getRange(i + 2, 1, 1, SIGNUP_HEAD.length).setValues([row]); return out_({ok: true}); }
+      if (plain_(ids[i][0]) === acct) {
+        var had = sh.getRange(i + 2, 1, 1, W).getValues()[0];
+        row[5] = had[5] || row[5];
+        sh.getRange(i + 2, 1, 1, W).setValues([row.concat(hl || had.slice(6, W))]);
+        return out_({ok: true});
+      }
     }
     if (last > MAX_ROWS) return out_({ok: false});
-    putRows_(sh, last + 1, [row]);
+    putRows_(sh, last + 1, [row.concat(hl || ['', '', '', '', '', '', '', '', '', ''])]);
     return out_({ok: true});
   } finally {
     lock.releaseLock();
