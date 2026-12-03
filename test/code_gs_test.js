@@ -271,6 +271,52 @@ const iso = t => new Date(t * 1000).toISOString().slice(0, 10);
   ok(acct({account: '9', name: '=HYPERLINK("x")'}).ok === true && tab().row(4, 6)[2] === "'=HYPERLINK(\"x\")", 'signups: a name starting with = is stored as text');
 }
 
+// ======================= 5a2. App sign-ups tab: member health columns, to the right of the first six =======================
+{
+  const KEY = 'app-key-0123456789abcdef';
+  const w = world({props: Object.assign({}, PROPS, {APP_SHEET_KEY: KEY}), stripe: () => { throw new Error('no Stripe here'); }});
+  const base = {source: 'app_account', app_key: KEY, account: '7', signed_up_at: '1764600000', name: 'Pat', email: 'pat@example.com', how: 'password'};
+  const H = {plan: 'p5', stocks: '3', reads_used: '2', devices: '1', alerts_on: '3', saved: '4', last_active: '2026-12-01', days_since_signup: '2', status: 'set up'};
+  const acct = o => w.ctx.doPost({parameter: Object.assign({}, base, o)});
+  const tab = () => w.sheets['App sign-ups'];
+  ok(acct({}).ok === true && tab().row(1, 16).join() === 'signed_up_at,account,name,email,how,added_to_sheet,plan,stocks,reads_used,notification_devices,alerts_on,saved,last_active,days_since_signup,status,health_updated',
+    'health: the header keeps the six columns and adds the health columns on the right ' + JSON.stringify(tab().row(1, 16)));
+  ok(tab().row(2, 16).slice(6).every(v => v === ''), 'health: a post without health (an older app) leaves those cells blank');
+  const added = tab().get(2, 6);
+  ok(acct(H).ok === true, 'health: a post with health is taken');
+  let r = tab().row(2, 16);
+  ok(tab().getLastRow() === 2 && r[6] === 'p5' && r[7] === 3 && r[8] === 2 && r[9] === 1 && r[10] === 3 && r[11] === 4 && r[12] === '2026-12-01' && r[13] === 2 && r[14] === 'set up' && isDate(r[15]),
+    'health: the same row gets plan, stocks, reads, devices, alerts on, saved, last active, days, status and when ' + JSON.stringify(r));
+  ok(r[5] === added, 'health: added_to_sheet is kept');
+  ok(acct({name: 'Pat B'}).ok === true && tab().row(2, 16)[14] === 'set up' && tab().row(2, 16)[2] === 'Pat B', 'health: a later post without health keeps the health cells');
+  ok(acct(Object.assign({}, H, {status: 'quiet 7+ days', days_since_signup: '9'})).ok === true && tab().row(2, 16)[14] === 'quiet 7+ days' && tab().row(2, 16)[13] === 9, 'health: a new status replaces the old one');
+  ok(acct(Object.assign({}, H, {status: 'doing great'})).ok === false && acct(Object.assign({}, H, {plan: 'gold'})).ok === false &&
+    acct(Object.assign({}, H, {stocks: '-1'})).ok === false && acct(Object.assign({}, H, {last_active: 'yesterday'})).ok === false && tab().row(2, 16)[14] === 'quiet 7+ days',
+    'health: an unknown status or plan, a bad count or date is refused and changes nothing');
+  ok(acct(Object.assign({}, H, {account: '8', status: 'no stocks yet', stocks: '0', last_active: ''})).ok === true && tab().getLastRow() === 3 && tab().row(3, 16)[14] === 'no stocks yet',
+    'health: a new account with health gets a full row');
+  ok(acct(Object.assign({}, H, {app_key: 'wrong', account: '9'})).ok === false && tab().getLastRow() === 3, 'health: without the key nothing is written');
+}
+
+// ======================= 5a3. the app's funnel counts (appFunnel_): the Visits tab, same rows and columns =======================
+{
+  const KEY = 'app-key-0123456789abcdef';
+  const w = world({props: Object.assign({}, PROPS, {APP_SHEET_KEY: KEY}), stripe: () => { throw new Error('no Stripe here'); }});
+  const fun = o => w.ctx.doPost({parameter: Object.assign({source: 'app_funnel', app_key: KEY, day: '2026-12-02', src: 'tiktok', visit: '5', tour: '1', crawl: '2', form: '3', join: '1', checkout: '1'}, o)});
+  const vis = () => w.sheets.Visits;
+  ok(fun({app_key: 'nope'}).ok === false && !vis(), 'funnel: without the key nothing is written');
+  ok(fun({src: 'Tik Tok!'}).ok === false && fun({day: 'today'}).ok === false && fun({visit: '-2'}).ok === false && fun({visit: '1.5'}).ok === false && !vis(),
+    'funnel: a bad source, day or count is refused');
+  ok(fun({}).ok === true, 'funnel: a batch is taken');
+  ok(vis().row(1, 8).join() === 'day,source,visits,saw_tour,saw_crawler,reached_form,joined_free,started_checkout', 'funnel: the Visits header is unchanged');
+  ok(vis().row(2, 8).slice(1).join() === 'tiktok,5,1,2,3,1,1' && String(vis().get(2, 1)) === '2026-12-02', 'funnel: one row for the day and source with each count ' + JSON.stringify(vis().row(2, 8)));
+  fun({visit: '2', tour: '', crawl: '0', form: '0', join: '0', checkout: '1'});
+  ok(vis().row(2, 8).slice(2).join() === '7,1,2,3,1,2' && vis().getLastRow() === 2, 'funnel: a later batch adds to the same row (blank counts as 0) ' + JSON.stringify(vis().row(2, 8)));
+  ok(fun({src: 'direct', visit: '1', tour: '0', crawl: '0', form: '0', join: '0', checkout: '0'}).ok === true && vis().rowsWhere(2, v => v === 'direct').length === 1, 'funnel: another source gets its own row');
+  const n = vis().getLastRow();
+  ok(fun({src: 'ig', visit: '0', tour: '0', crawl: '0', form: '0', join: '0', checkout: '0'}).ok === true && vis().getLastRow() === n, 'funnel: an all-zero batch adds no row');
+}
+
 // ======================= 5b. the app's phones (appRow_): only with the key, never swapping a waitlist row's number =======================
 {
   const KEY = 'app-key-0123456789abcdef';
