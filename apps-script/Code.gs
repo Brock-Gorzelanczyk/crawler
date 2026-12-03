@@ -248,8 +248,10 @@ function appRow_(p) {
 // alerts on, saved items, the day last active, days since sign-up, and status: set up (stocks, notifications and a
 // read), no stocks yet, no notifications, hasn't read yet, quiet 7+ days. A post without them (an older app) keeps
 // the row's health cells as they are. health_updated is when they were last posted.
-var SIGNUPS = 'App sign-ups', SIGNUP_HEAD = ['signed_up_at', 'account', 'name', 'email', 'how', 'added_to_sheet',
-  'plan', 'stocks', 'reads_used', 'notification_devices', 'alerts_on', 'saved', 'last_active', 'days_since_signup', 'status', 'health_updated'];
+// Header names are for reading only: the app posts by field and this code writes by column position (2026-12-02: plain
+// headers in place of the field names, with the look from styleSignups below).
+var SIGNUPS = 'App sign-ups', SIGNUP_HEAD = ['Signed up', 'Account', 'Name', 'Email', 'Signs in with', 'Added to sheet',
+  'Plan', 'Stocks', 'Reads', 'Notification devices', 'Alerts on', 'Saved', 'Last active', 'Days since sign-up', 'Status', 'Updated'];
 var HEALTH_KEYS = ['plan', 'stocks', 'reads_used', 'devices', 'alerts_on', 'saved', 'last_active', 'days_since_signup', 'status'];
 var HEALTH_STATUS = ['set up', 'no stocks yet', 'no notifications', "hasn't read yet", 'quiet 7+ days'];
 // the health cells from a post, or null when the post has none (or any of them is off)
@@ -297,6 +299,49 @@ function appAccount_(p) {
   }
 }
 
+// ---- The App sign-ups tab's look (Brock 2026-12-02: "make the app sign ups page look alot better"). Run styleSignups
+// once from the editor (Run menu). It styles whole columns from row 2 down, so rows added later get the same look.
+// Colors are the app's own: ink #1f2328, the Founder pink #b0149a on #fff0fb.
+var SIGNUP_STATUS_COLORS = [['set up', '#e6f4ea', '#137333'], ['no notifications', '#fef7e0', '#8a5a00'],
+  ["hasn't read yet", '#fff0e1', '#b3541e'], ['no stocks yet', '#fff0e1', '#b3541e'], ['quiet 7+ days', '#fce8e6', '#c5221f']];
+var SIGNUP_PLAN_COLORS = [['owner', '#fff0fb', '#b0149a'], ['p15', '#e8eefc', '#1f4fd1'], ['p5', '#e8eefc', '#1f4fd1'], ['free', '#f1f3f4', '#5f646b']];
+var SIGNUP_WIDTHS = [110, 76, 170, 250, 104, 108, 72, 70, 66, 98, 76, 66, 104, 92, 140, 128];
+function styleSignups() {
+  var sh = tab_(SIGNUPS, SIGNUP_HEAD), W = SIGNUP_HEAD.length;
+  sh.getRange(1, 1, 1, W).setValues([SIGNUP_HEAD]);
+  var rows = Math.max(sh.getMaxRows(), 1000);
+  if (sh.getMaxRows() < rows) sh.insertRowsAfter(sh.getMaxRows(), rows - sh.getMaxRows());
+  var all = sh.getRange(1, 1, rows, W), body = sh.getRange(2, 1, rows - 1, W), head = sh.getRange(1, 1, 1, W);
+  all.setFontFamily('IBM Plex Sans').setFontSize(11).setFontColor('#1f2328').setVerticalAlignment('middle').setWrap(false);
+  head.setBackground('#1f2328').setFontColor('#ffffff').setFontWeight('bold').setFontSize(11).setHorizontalAlignment('center').setWrap(true);
+  sh.setRowHeight(1, 40); sh.setRowHeightsForced(2, rows - 1, 28);
+  sh.setFrozenRows(1); sh.setFrozenColumns(3);
+  SIGNUP_WIDTHS.forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
+  // dates that read like dates; counts centered
+  sh.getRange(2, 1, rows - 1, 1).setNumberFormat('mmm d, yyyy');
+  sh.getRange(2, 6, rows - 1, 1).setNumberFormat('mmm d, yyyy');
+  sh.getRange(2, 16, rows - 1, 1).setNumberFormat('mmm d, h:mm am/pm').setFontColor('#5f646b');
+  sh.getRange(2, 2, rows - 1, 1).setHorizontalAlignment('center').setFontColor('#5f646b');
+  sh.getRange(2, 3, rows - 1, 1).setFontWeight('bold');
+  sh.getRange(2, 4, rows - 1, 1).setFontColor('#1f4fd1');
+  sh.getRange(2, 5, rows - 1, 1).setHorizontalAlignment('center').setFontColor('#5f646b');
+  sh.getRange(2, 7, rows - 1, 9).setHorizontalAlignment('center');
+  sh.getRange(2, 15, rows - 1, 1).setFontWeight('bold');
+  // zebra rows (one banding, made fresh each run)
+  sh.getBandings().forEach(function (b) { b.remove(); });
+  all.applyRowBanding(SpreadsheetApp.BandingTheme.LIGHT_GREY, true, false)
+     .setHeaderRowColor('#1f2328').setFirstRowColor('#ffffff').setSecondRowColor('#f6f7f8');
+  // Status and Plan as colored tags; this tab's own rules are replaced, nothing else is touched
+  var col = function (c) { return sh.getRange(2, c, rows - 1, 1); };
+  var rules = [];
+  SIGNUP_STATUS_COLORS.forEach(function (x) { rules.push(SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo(x[0]).setBackground(x[1]).setFontColor(x[2]).setRanges([col(15)]).build()); });
+  SIGNUP_PLAN_COLORS.forEach(function (x) { rules.push(SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo(x[0]).setBackground(x[1]).setFontColor(x[2]).setBold(true).setRanges([col(7)]).build()); });
+  // zero notification devices in soft red, so who to nudge stands out
+  rules.push(SpreadsheetApp.newConditionalFormatRule().whenNumberEqualTo(0).setFontColor('#c5221f').setRanges([col(10)]).build());
+  sh.setConditionalFormatRules(rules);
+  sh.setTabColor('#b0149a');
+  return 'styled ' + (lastRow_(sh) - 1) + ' rows';
+}
 function doGet() { return out_({ok: true}); }
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 

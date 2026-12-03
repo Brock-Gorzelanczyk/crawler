@@ -279,7 +279,7 @@ const iso = t => new Date(t * 1000).toISOString().slice(0, 10);
   const H = {plan: 'p5', stocks: '3', reads_used: '2', devices: '1', alerts_on: '3', saved: '4', last_active: '2026-12-01', days_since_signup: '2', status: 'set up'};
   const acct = o => w.ctx.doPost({parameter: Object.assign({}, base, o)});
   const tab = () => w.sheets['App sign-ups'];
-  ok(acct({}).ok === true && tab().row(1, 16).join() === 'signed_up_at,account,name,email,how,added_to_sheet,plan,stocks,reads_used,notification_devices,alerts_on,saved,last_active,days_since_signup,status,health_updated',
+  ok(acct({}).ok === true && tab().row(1, 16).join() === 'Signed up,Account,Name,Email,Signs in with,Added to sheet,Plan,Stocks,Reads,Notification devices,Alerts on,Saved,Last active,Days since sign-up,Status,Updated',
     'health: the header keeps the six columns and adds the health columns on the right ' + JSON.stringify(tab().row(1, 16)));
   ok(tab().row(2, 16).slice(6).every(v => v === ''), 'health: a post without health (an older app) leaves those cells blank');
   const added = tab().get(2, 6);
