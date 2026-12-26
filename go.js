@@ -4,5 +4,5 @@
 (function () {
   var src = /^[a-z0-9_-]{1,20}$/i.test(new URLSearchParams(location.search).get("src") || "")
     ? "?src=" + new URLSearchParams(location.search).get("src") : "";
-  location.replace("https://crawlerapp.up.railway.app/" + src);
+  location.replace("https://crawlerapp.dev/" + src);
 })();
