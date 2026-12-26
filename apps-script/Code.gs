@@ -687,7 +687,7 @@ function deliverPending_(dry, log, rows) {
 // cancel), sent once per new subscription. It needs MANAGE_LINK in Script properties: the Stripe customer portal login
 // link (https://billing.stripe.com/p/login/...). Without it nothing is sent and the row says NEEDS YOU.
 // The app and Terms links: Script properties APP_URL and TERMS_URL when set, else the live ones (the app opened 2026-12-01).
-var APP_URL_DEFAULT = 'https://crawlerapp.up.railway.app/app';
+var APP_URL_DEFAULT = 'https://crawlerapp.dev/app';
 var TERMS_URL_DEFAULT = 'https://brock-gorzelanczyk.github.io/crawler/terms.html';
 // What each plan includes, as the app's own config.js says it (crawler-app app/config.js PLANS); keep in step.
 var PLAN_PERKS = {
