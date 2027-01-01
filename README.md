@@ -1,6 +1,6 @@
 # The Crawler: landing page
 
-**Since 2026-11-30 this page redirects to the live app's own landing page, https://crawlerapp.dev/ (`go.js`, plus a meta refresh), keeping `?src=`. Brock's TikTok and Instagram bio links still point here, so they land on the new page. Terms and Privacy are still served here. The rest of this README describes the old page.**
+**Since 2026-11-30 this page redirects to the live app's own landing page, https://crawlerapp.dev/ (`go.js`, plus a meta refresh), keeping `?src=`. Brock's TikTok and Instagram bio links still point here, so they land on the new page. Since 2027-01-01 `terms.html` and `privacy.html` send visitors to https://crawlerapp.dev/terms and https://crawlerapp.dev/privacy, the only current copies (the app's repository, `app/terms.html` and `app/privacy.html`). The rest of this README describes the old page.**
 
 The TikTok bio landing page, live at `https://brock-gorzelanczyk.github.io/crawler/`. A beginner should get it in five seconds: "See what changed in your stocks.", one button, and a real screen from the app (the Home screen, layout A "by feature", on the $5 plan) with the filing page under every number.
 
@@ -17,7 +17,7 @@ People not ready to pay leave an email (phone and stocks optional) on the waitli
 | `index.html` | The page. No inline script, so the Content-Security-Policy blocks injected code |
 | `app.js` | Plans, buttons, waitlist form, counts, the clip. Settings at the top (see below) |
 | `site.js` | Shared by all three pages: stops the page being framed, fills in the contact address and the year. `CONTACT_EMAIL` lives here |
-| `terms.html`, `privacy.html` | Plain-English Terms (marked as a draft for a lawyer) and the privacy notice |
+| `terms.html`, `privacy.html` | Send visitors to the app's Terms and privacy page |
 | `apps-script/Code.gs` | The Sheet's web app: sign-ups to Waitlist, counts to Visits, Stripe payments and subscriptions to Paid, welcome and delivery emails |
 | `apps-script/Style.gs` | Colors the tabs and writes the totals boxes (run `styleSheets` by hand) |
 | `assets/` | `shot-*.webp` (real app screens, compressed), `app-icon.png`, the crawler clip (MP4, animated WebP fallback, poster). Older images in the folder are no longer on the page |
